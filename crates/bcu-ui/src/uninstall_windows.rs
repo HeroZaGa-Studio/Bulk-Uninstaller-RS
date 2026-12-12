@@ -572,12 +572,14 @@ impl Component for SmallProgressWindow {
                 tr_key(lang, "small.looking_junk"),
                 StackPanel::new()
                     .spacing(8.0)
+                    .horizontal_alignment(HorizontalAlignment::Center)
                     .vertical_alignment(VerticalAlignment::Center)
                     .children((
                         TextBlock::new()
                             .text(tr_key(lang, "small.looking_junk"))
                             .font_size(14.5)
-                            .font_weight(FontWeight::SEMI_BOLD),
+                            .font_weight(FontWeight::SEMI_BOLD)
+                            .text_alignment(TextAlignment::Center),
                         TextBlock::new()
                             .text(if current_item.is_empty() {
                                 format!("{completed} / {total}")
@@ -618,6 +620,7 @@ impl Component for SmallProgressWindow {
                 tr_key(lang, "small.removing_junk"),
                 StackPanel::new()
                     .spacing(8.0)
+                    .horizontal_alignment(HorizontalAlignment::Center)
                     .vertical_alignment(VerticalAlignment::Center)
                     .children((
                         TextBlock::new()

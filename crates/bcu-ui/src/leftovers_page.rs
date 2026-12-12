@@ -175,10 +175,14 @@ pub fn build_leftovers_page(
                 StackPanel::new()
                     .orientation(Orientation::Horizontal)
                     .spacing(10.0)
+                    .horizontal_alignment(HorizontalAlignment::Center)
+                    .vertical_alignment(VerticalAlignment::Center)
                     .children((
                         ProgressRing::new().width(20.0).height(20.0).is_active(true),
                         TextBlock::new()
                             .text(tr_key(lang, "leftovers.scanning"))
+                            .font_size(14.0)
+                            .font_weight(FontWeight::SEMI_BOLD)
                             .vertical_alignment(VerticalAlignment::Center),
                     )),
             )

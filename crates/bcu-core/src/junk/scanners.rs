@@ -15,7 +15,7 @@ use crate::uninstaller::resolve_lnk_target;
 use crate::win32::{
     enum_reg_subkeys, fast_dir_size_kb, is_system_directory, parse_reg_path, program_files_dirs,
     read_reg_matching_strings, read_reg_named_string, read_reg_values_map, reg_key_exists,
-    shortcut_shell_dirs, RegHive, RegView,
+    shortcut_shell_dirs, RegHive, RegValue, RegView,
 };
 use rayon::prelude::*;
 use std::collections::{HashMap, HashSet};
@@ -382,6 +382,138 @@ pub struct JunkScanProgress {
 
 pub struct JunkManager;
 
+/// Reads the misc HKLM/HKCU registry tables shared by several scanners.
+#[allow(clippy::type_complexity)]
+fn build_reg_bundle() -> (
+    HashMap<String, (String, RegValue)>,
+    HashMap<String, (String, RegValue)>,
+    Vec<String>,
+    Vec<String>,
+    Vec<(String, HashMap<String, (String, RegValue)>)>,
+    Vec<(String, String, String)>,
+    Vec<(RegHive, HashMap<String, (String, RegValue)>)>,
+    Vec<(String, String)>,
+    Vec<(String, String)>,
+) {
+    let fw_vals = read_reg_values_map(
+        RegHive::LocalMachine,
+        r"SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\FirewallRules",
+        RegView::Key64,
+    )
+    .unwrap_or_default();
+
+    let installer_folders = read_reg_values_map(
+        RegHive::LocalMachine,
+        r"SOFTWARE\Microsoft\Windows\CurrentVersion\Installer\Folders",
+        RegView::Key64,
+    )
+    .unwrap_or_default();
+
+    let radar_subs = enum_reg_subkeys(
+        RegHive::LocalMachine,
+        r"SOFTWARE\Microsoft\RADAR\HeapLeakDetection\DiagnosedApplications",
+        RegView::Key64,
+    );
+    let tracing_subs = enum_reg_subkeys(
+        RegHive::LocalMachine,
+        r"SOFTWARE\Microsoft\Tracing",
+        RegView::Key64,
+    );
+
+    let appcompat_keys = [
+        (
+            RegHive::LocalMachine,
+            r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers",
+        ),
+        (
+            RegHive::CurrentUser,
+            r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers",
+        ),
+        (
+            RegHive::CurrentUser,
+            r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Compatibility Assistant\Store",
+        ),
+        (
+            RegHive::CurrentUser,
+            r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Compatibility Assistant\Persisted",
+        ),
+    ];
+    let appcompat_maps: Vec<_> = appcompat_keys
+        .iter()
+        .filter_map(|(h, sub)| {
+            read_reg_values_map(*h, sub, RegView::Key64)
+                .map(|m| (format!("{}\\{}", h.prefix(), sub), m))
+        })
+        .collect();
+
+    let ua_subs = enum_reg_subkeys(
+        RegHive::CurrentUser,
+        r"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\UserAssist",
+        RegView::Default,
+    );
+    let mut userassist_entries: Vec<(String, String, String)> = Vec::new();
+    for guid in ua_subs {
+        let sub = format!(
+            r"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\UserAssist\{guid}\Count"
+        );
+        if let Some(m) = read_reg_values_map(RegHive::CurrentUser, &sub, RegView::Default) {
+            let full_k = format!("HKEY_CURRENT_USER\\{sub}");
+            for (_, (orig_name, _)) in m {
+                let decoded = rot13(&orig_name).to_ascii_lowercase();
+                userassist_entries.push((full_k.clone(), orig_name, decoded));
+            }
+        }
+    }
+
+    let reg_apps_maps: Vec<_> = [RegHive::CurrentUser, RegHive::LocalMachine]
+        .iter()
+        .filter_map(|&h| {
+            read_reg_values_map(h, r"SOFTWARE\RegisteredApplications", RegView::Key64)
+                .map(|m| (h, m))
+        })
+        .collect();
+
+    let audio_entries: Vec<(String, String)> = enum_reg_subkeys(
+        RegHive::CurrentUser,
+        r"SOFTWARE\Microsoft\Internet Explorer\LowRegistry\Audio\PolicyConfig\PropertyStore",
+        RegView::Default,
+    )
+    .into_iter()
+    .filter_map(|sub| {
+        let sk = format!(
+            r"SOFTWARE\Microsoft\Internet Explorer\LowRegistry\Audio\PolicyConfig\PropertyStore\{sub}"
+        );
+        read_reg_named_string(RegHive::CurrentUser, &sk, RegView::Default, "")
+            .map(|def| (sub, def.to_ascii_lowercase()))
+    })
+    .collect();
+
+    let eventlog_entries: Vec<(String, String)> = enum_reg_subkeys(
+        RegHive::LocalMachine,
+        r"SYSTEM\CurrentControlSet\Services\EventLog\Application",
+        RegView::Key64,
+    )
+    .into_iter()
+    .filter_map(|sub| {
+        let sk = format!(r"SYSTEM\CurrentControlSet\Services\EventLog\Application\{sub}");
+        read_reg_named_string(RegHive::LocalMachine, &sk, RegView::Key64, "EventMessageFile")
+            .map(|msg| (sk, msg.to_ascii_lowercase()))
+    })
+    .collect();
+
+    (
+        fw_vals,
+        installer_folders,
+        radar_subs,
+        tracing_subs,
+        appcompat_maps,
+        userassist_entries,
+        reg_apps_maps,
+        audio_entries,
+        eventlog_entries,
+    )
+}
+
 impl JunkManager {
     /// Runs all 22 BCUninstaller scanners for the selected `targets` against system state
     /// and `all_apps`, returning deduplicated, confidence-scored `JunkNode`s.
@@ -415,157 +547,55 @@ impl JunkManager {
             sub_percent: 5,
         });
 
-        // Shared system-wide indexes built once (matching BCU `IJunkCreator.Setup`).
+        // Shared system-wide indexes built in parallel (matching BCU `IJunkCreator.Setup`).
         let drive_roots = common_drive_roots();
-        let drive_index = DriveDirIndex::build(&drive_roots);
-        on_progress(JunkScanProgress {
-            completed: 0,
-            total,
-            current_item: first_name.clone(),
-            sub_percent: 18,
-        });
-
-        let prefetch = PrefetchIndex::build();
-        let shortcuts = collect_all_shortcuts();
-        on_progress(JunkScanProgress {
-            completed: 0,
-            total,
-            current_item: first_name.clone(),
-            sub_percent: 30,
-        });
-
-        let software_index = SoftwareRegIndex::build();
-        on_progress(JunkScanProgress {
-            completed: 0,
-            total,
-            current_item: first_name.clone(),
-            sub_percent: 45,
-        });
-
-        let need_com_scan = targets.iter().any(|app| {
-            app.uninstaller_kind != UninstallerType::StoreApp
-                && app
-                    .install_location
-                    .as_ref()
-                    .is_some_and(|loc| norm_path_str(loc).len() > 6)
-        });
-        let com_index = if need_com_scan {
-            ComIndex::build()
-        } else {
-            ComIndex::default()
-        };
-        on_progress(JunkScanProgress {
-            completed: 0,
-            total,
-            current_item: first_name.clone(),
-            sub_percent: 58,
-        });
-
-        let fw_vals = read_reg_values_map(
-            RegHive::LocalMachine,
-            r"SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\FirewallRules",
-            RegView::Key64,
-        )
-        .unwrap_or_default();
-
-        let installer_folders = read_reg_values_map(
-            RegHive::LocalMachine,
-            r"SOFTWARE\Microsoft\Windows\CurrentVersion\Installer\Folders",
-            RegView::Key64,
-        )
-        .unwrap_or_default();
-
-        let radar_subs = enum_reg_subkeys(
-            RegHive::LocalMachine,
-            r"SOFTWARE\Microsoft\RADAR\HeapLeakDetection\DiagnosedApplications",
-            RegView::Key64,
+        let (drive_index, (prefetch, shortcuts, software_index, com_index, reg_bundle)) = rayon::join(
+            || DriveDirIndex::build(&drive_roots),
+            || {
+                let (pf_sc, sw_com_reg) = rayon::join(
+                    || {
+                        let (pf, sc) = rayon::join(
+                            || PrefetchIndex::build(),
+                            || collect_all_shortcuts(),
+                        );
+                        (pf, sc)
+                    },
+                    || {
+                        let (sw, com_reg) = rayon::join(
+                            || SoftwareRegIndex::build(),
+                            || {
+                                let need_com_scan = targets.iter().any(|app| {
+                                    app.uninstaller_kind != UninstallerType::StoreApp
+                                        && app
+                                            .install_location
+                                            .as_ref()
+                                            .is_some_and(|loc| norm_path_str(loc).len() > 6)
+                                });
+                                if need_com_scan {
+                                    ComIndex::build()
+                                } else {
+                                    ComIndex::default()
+                                }
+                            },
+                        );
+                        let reg_data = build_reg_bundle();
+                        (sw, com_reg, reg_data)
+                    },
+                );
+                (pf_sc.0, pf_sc.1, sw_com_reg.0, sw_com_reg.1, sw_com_reg.2)
+            },
         );
-        let tracing_subs = enum_reg_subkeys(
-            RegHive::LocalMachine,
-            r"SOFTWARE\Microsoft\Tracing",
-            RegView::Key64,
-        );
-
-        let appcompat_keys = [
-            (
-                RegHive::LocalMachine,
-                r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers",
-            ),
-            (
-                RegHive::CurrentUser,
-                r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers",
-            ),
-            (
-                RegHive::CurrentUser,
-                r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Compatibility Assistant\Store",
-            ),
-            (
-                RegHive::CurrentUser,
-                r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Compatibility Assistant\Persisted",
-            ),
-        ];
-        let appcompat_maps: Vec<_> = appcompat_keys
-            .iter()
-            .filter_map(|(h, sub)| {
-                read_reg_values_map(*h, sub, RegView::Key64)
-                    .map(|m| (format!("{}\\{}", h.prefix(), sub), m))
-            })
-            .collect();
-
-        let ua_subs = enum_reg_subkeys(
-            RegHive::CurrentUser,
-            r"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\UserAssist",
-            RegView::Default,
-        );
-        let mut userassist_entries: Vec<(String, String, String)> = Vec::new();
-        for guid in ua_subs {
-            let sub = format!(
-                r"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\UserAssist\{guid}\Count"
-            );
-            if let Some(m) = read_reg_values_map(RegHive::CurrentUser, &sub, RegView::Default) {
-                let full_k = format!("HKEY_CURRENT_USER\\{sub}");
-                for (_, (orig_name, _)) in m {
-                    let decoded = rot13(&orig_name).to_ascii_lowercase();
-                    userassist_entries.push((full_k.clone(), orig_name, decoded));
-                }
-            }
-        }
-
-        let reg_apps_maps: Vec<_> = [RegHive::CurrentUser, RegHive::LocalMachine]
-            .iter()
-            .filter_map(|&h| {
-                read_reg_values_map(h, r"SOFTWARE\RegisteredApplications", RegView::Key64)
-                    .map(|m| (h, m))
-            })
-            .collect();
-
-        let audio_entries: Vec<(String, String)> = enum_reg_subkeys(
-            RegHive::CurrentUser,
-            r"SOFTWARE\Microsoft\Internet Explorer\LowRegistry\Audio\PolicyConfig\PropertyStore",
-            RegView::Default,
-        )
-        .into_iter()
-        .filter_map(|sub| {
-            let sk = format!(
-                r"SOFTWARE\Microsoft\Internet Explorer\LowRegistry\Audio\PolicyConfig\PropertyStore\{sub}"
-            );
-            read_reg_named_string(RegHive::CurrentUser, &sk, RegView::Default, "")
-                .map(|def| (sub, def.to_ascii_lowercase()))
-        })
-        .collect();
-
-        let eventlog_entries: Vec<(String, String)> = enum_reg_subkeys(
-            RegHive::LocalMachine,
-            r"SYSTEM\CurrentControlSet\Services\EventLog\Application",
-            RegView::Key64,
-        )
-        .into_iter()
-        .filter_map(|sub| {
-            let sk = format!(r"SYSTEM\CurrentControlSet\Services\EventLog\Application\{sub}");
-            read_reg_named_string(RegHive::LocalMachine, &sk, RegView::Key64, "EventMessageFile")
-                .map(|msg| (sk, msg.to_ascii_lowercase()))
-        })
-        .collect();
+        let (
+            fw_vals,
+            installer_folders,
+            radar_subs,
+            tracing_subs,
+            appcompat_maps,
+            userassist_entries,
+            reg_apps_maps,
+            audio_entries,
+            eventlog_entries,
+        ) = reg_bundle;
 
         on_progress(JunkScanProgress {
             completed: 0,
