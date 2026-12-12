@@ -249,6 +249,7 @@ pub fn build_table_and_treemap(
                                 let _ = s_cb.send(Message::SelectApp {
                                     id: id_cb.clone(),
                                     toggle: true,
+                                    shift: false,
                                 });
                             })
                             .into(),
@@ -323,11 +324,13 @@ pub fn build_table_and_treemap(
                             let _ = s_click.send(Message::SelectApp {
                                 id: id_click.clone(),
                                 toggle: ev.modifiers.contains(InputModifiers::CONTROL),
+                                shift: ev.modifiers.contains(InputModifiers::SHIFT),
                             });
                         } else if ev.is_right_button_pressed && !was_selected {
                             let _ = s_click.send(Message::SelectApp {
                                 id: id_click.clone(),
                                 toggle: false,
+                                shift: false,
                             });
                         }
                     })
@@ -574,6 +577,7 @@ fn build_treemap_card(
                         let _ = s_click.send(Message::SelectFromTreemap {
                             id: id_click.clone(),
                             toggle: ev.modifiers.contains(InputModifiers::CONTROL),
+                            shift: ev.modifiers.contains(InputModifiers::SHIFT),
                         });
                     }
                 });

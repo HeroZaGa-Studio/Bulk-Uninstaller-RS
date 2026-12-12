@@ -7,6 +7,7 @@ pub mod discovery;
 pub mod i18n;
 pub mod junk;
 pub mod lists;
+pub mod logger;
 pub mod metadata;
 pub mod migration;
 pub mod model;

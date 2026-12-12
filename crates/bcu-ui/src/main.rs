@@ -174,7 +174,7 @@ impl Component for BulkUninstallerApp {
         );
 
         let nav = NavigationView::new()
-            .pane_title("Bulk Uninstaller RS")
+            .pane_title("BUninstaller RS")
             .pane_display_mode(NavigationViewPaneDisplayMode::LeftCompact)
             .is_settings_visible(false)
             .is_back_button_visible(NavigationViewBackButtonVisible::Collapsed)
@@ -202,7 +202,7 @@ impl Component for BulkUninstallerApp {
                 Border::new().grid_row(1).content(nav),
             ));
 
-        context.window_title("Bulk Uninstaller RS");
+        context.window_title("BUninstaller RS");
         attach_active_dialog(shell.into(), self, context)
     }
 }
@@ -252,6 +252,13 @@ impl BulkUninstallerApp {
                 .iter()
                 .map(|&i| self.apps[i].estimated_size_kb)
                 .sum();
+            let any_scanning = self.is_scanning
+                || self.junk_scanning
+                || self.startups_scanning
+                || self.scheduled_tasks_scanning
+                || self.migration.scanning
+                || self.migration.exporting
+                || self.migration.restoring;
             let status_bar = Grid::new()
                 .columns([GridLength::STAR, GridLength::Auto])
                 .children((
@@ -263,7 +270,7 @@ impl BulkUninstallerApp {
                             ProgressRing::new()
                                 .width(16.0)
                                 .height(16.0)
-                                .is_active(self.is_scanning),
+                                .is_active(any_scanning),
                             TextBlock::new().text(&self.status_note),
                         )),
                     TextBlock::new()
@@ -314,7 +321,7 @@ fn acquire_single_instance_guard() -> Option<windows_sys::Win32::Foundation::HAN
             unsafe {
                 windows_sys::Win32::Foundation::CloseHandle(h);
             }
-            eprintln!("Bulk-Uninstaller-RS is already running (single-instance lock active).");
+            eprintln!("BUninstaller RS is already running (single-instance lock active).");
             std::process::exit(0);
         }
     }
@@ -322,6 +329,7 @@ fn acquire_single_instance_guard() -> Option<windows_sys::Win32::Foundation::HAN
 }
 
 fn main() {
+    let _log_path = bcu_core::logger::init_crash_logger("BUninstaller RS", "BUninstaller-RS.log");
     let _instance_guard = acquire_single_instance_guard();
 
     let worker_threads = std::thread::available_parallelism()
@@ -338,7 +346,9 @@ fn main() {
         .build_global();
 
     if let Err(err) = App::run_application::<app_shell::BcuShell>(()) {
+        bcu_core::logger::log_error("main", &format!("Failed to launch WinUI 3 shell: {err:?}"));
         eprintln!("Failed to launch WinUI 3 shell: {err:?}");
         std::process::exit(1);
     }
+    bcu_core::logger::log_info("main", "Application exited cleanly.");
 }

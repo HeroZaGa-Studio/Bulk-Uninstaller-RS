@@ -519,7 +519,7 @@ fn render_entries_page(
     on_search: Callback<Rc<str>>,
     filter_chips: Vec<View>,
     scope_selector: Option<View>,
-    loading_msg: &str,
+    _loading_msg: &str,
     empty_msg: &str,
 ) -> View {
     let lang = app.lang();
@@ -679,34 +679,21 @@ fn render_entries_page(
                 )),
         );
 
-    let rows_content: View = if is_scanning && total_count == 0 {
-        Grid::new()
-            .horizontal_alignment(HorizontalAlignment::Stretch)
-            .vertical_alignment(VerticalAlignment::Stretch)
-            .children((StackPanel::new()
-                .orientation(Orientation::Horizontal)
-                .horizontal_alignment(HorizontalAlignment::Center)
-                .vertical_alignment(VerticalAlignment::Center)
-                .spacing(12.0)
-                .children((
-                    ProgressRing::new().width(24.0).height(24.0).is_active(true),
-                    TextBlock::new()
-                        .text(loading_msg)
-                        .font_size(14.0)
-                        .vertical_alignment(VerticalAlignment::Center),
-                )),))
-            .into()
-    } else if shown_count == 0 {
-        Grid::new()
-            .horizontal_alignment(HorizontalAlignment::Stretch)
-            .vertical_alignment(VerticalAlignment::Stretch)
-            .children((TextBlock::new()
-                .text(empty_msg)
-                .font_size(13.5)
-                .foreground(Color::argb(185, 210, 210, 210))
-                .horizontal_alignment(HorizontalAlignment::Center)
-                .vertical_alignment(VerticalAlignment::Center),))
-            .into()
+    let rows_content: View = if shown_count == 0 {
+        if is_scanning {
+            Border::new().into()
+        } else {
+            Grid::new()
+                .horizontal_alignment(HorizontalAlignment::Stretch)
+                .vertical_alignment(VerticalAlignment::Stretch)
+                .children((TextBlock::new()
+                    .text(empty_msg)
+                    .font_size(13.5)
+                    .foreground(Color::argb(185, 210, 210, 210))
+                    .horizontal_alignment(HorizontalAlignment::Center)
+                    .vertical_alignment(VerticalAlignment::Center),))
+                .into()
+        }
     } else {
         let sender = context.sender();
         let selected_id = app.startup_selected_id.clone();

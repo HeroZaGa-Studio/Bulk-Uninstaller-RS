@@ -396,9 +396,9 @@ pub enum Message {
     SavePlacementDebounced,
 
     // Selection & sorting
-    SelectApp { id: String, toggle: bool },
+    SelectApp { id: String, toggle: bool, shift: bool },
     RowDoubleTapped(String),
-    SelectFromTreemap { id: String, toggle: bool },
+    SelectFromTreemap { id: String, toggle: bool, shift: bool },
     HorizontalScrollWheel(i16),
     SelectAll,
     DeselectAll,
@@ -592,6 +592,7 @@ pub struct BulkUninstallerApp {
 
     pub selected_ids: HashSet<String>,
     pub primary_selected_id: Option<String>,
+    pub anchor_selected_id: Option<String>,
     pub sort_col: SortColumn,
     pub sort_asc: bool,
     pub collapsed_groups: HashSet<String>,
@@ -740,6 +741,7 @@ impl BulkUninstallerApp {
             is_scanning: apps_init,
             selected_ids: HashSet::new(),
             primary_selected_id: None,
+            anchor_selected_id: None,
             sort_col: settings.sort_column,
             sort_asc: settings.sort_ascending,
             collapsed_groups: HashSet::new(),
@@ -850,14 +852,40 @@ impl BulkUninstallerApp {
         }
     }
 
-    pub fn apply_app_selection(&mut self, id: &str, toggle: bool) {
-        if toggle {
+    pub fn apply_app_selection(&mut self, id: &str, toggle: bool, shift: bool) {
+        if shift {
+            let anchor_id = self
+                .anchor_selected_id
+                .as_deref()
+                .or(self.primary_selected_id.as_deref());
+            let anchor_pos = anchor_id.and_then(|aid| {
+                self.filtered_apps_snapshot.iter().position(|a| a.id == aid)
+            });
+            let target_pos = self.filtered_apps_snapshot.iter().position(|a| a.id == id);
+            if let (Some(a), Some(b)) = (anchor_pos, target_pos) {
+                if !toggle {
+                    self.selected_ids.clear();
+                }
+                let (lo, hi) = if a <= b { (a, b) } else { (b, a) };
+                for item in &self.filtered_apps_snapshot[lo..=hi] {
+                    self.selected_ids.insert(item.id.clone());
+                }
+            } else {
+                if !toggle {
+                    self.selected_ids.clear();
+                }
+                self.selected_ids.insert(id.to_string());
+                self.anchor_selected_id = Some(id.to_string());
+            }
+        } else if toggle {
             if !self.selected_ids.remove(id) {
                 self.selected_ids.insert(id.to_string());
             }
+            self.anchor_selected_id = Some(id.to_string());
         } else {
             self.selected_ids.clear();
             self.selected_ids.insert(id.to_string());
+            self.anchor_selected_id = Some(id.to_string());
         }
         self.primary_selected_id = Some(id.to_string());
         self.list_revision = self.list_revision.wrapping_add(1);
@@ -870,6 +898,23 @@ impl BulkUninstallerApp {
                 app.display_name,
                 app.uninstaller_kind.display_name()
             );
+        }
+    }
+
+    pub fn expand_group_for_app(&mut self, id: &str) {
+        if !self.settings.use_groups {
+            return;
+        }
+        let lang = self.lang();
+        let group_key = self
+            .filtered_apps_snapshot
+            .iter()
+            .find(|a| a.id == id)
+            .map(|a| self.sort_col.group_key(a, lang).key);
+        if let Some(gk) = group_key {
+            if self.collapsed_groups.remove(&gk) {
+                self.recompute_filtered();
+            }
         }
     }
 
@@ -897,11 +942,7 @@ impl BulkUninstallerApp {
             } else {
                 (self.window_size.height - 380.0).max(200.0)
             };
-            let max_y = if metrics.extent_height > vp_h {
-                (metrics.extent_height - vp_h).max(0.0)
-            } else {
-                (total_h - vp_h).max(0.0)
-            };
+            let max_y = (total_h.max(metrics.extent_height) - vp_h).max(0.0);
             let target_y = (row_top - (vp_h - row_h) * 0.5).clamp(0.0, max_y);
             let _ = self.table_scroll_ref.request_scroll_to(
                 metrics.horizontal_offset,
@@ -1343,11 +1384,11 @@ impl BulkUninstallerApp {
                 self.placement_save_timer = None;
                 let _ = self.settings.save();
             }
-            Message::SelectApp { id, toggle } => {
-                self.apply_app_selection(&id, toggle);
+            Message::SelectApp { id, toggle, shift } => {
+                self.apply_app_selection(&id, toggle, shift);
             }
             Message::RowDoubleTapped(id) => {
-                self.apply_app_selection(&id, false);
+                self.apply_app_selection(&id, false, false);
                 match self.settings.double_click_action {
                     DoubleClickAction::Nothing => {}
                     DoubleClickAction::OpenProperties => {
@@ -1368,8 +1409,9 @@ impl BulkUninstallerApp {
                     }
                 }
             }
-            Message::SelectFromTreemap { id, toggle } => {
-                self.apply_app_selection(&id, toggle);
+            Message::SelectFromTreemap { id, toggle, shift } => {
+                self.expand_group_for_app(&id);
+                self.apply_app_selection(&id, toggle, shift);
                 self.scroll_to_app_in_table(&id);
             }
             Message::HorizontalScrollWheel(delta) => {
@@ -2333,7 +2375,8 @@ impl BulkUninstallerApp {
                 }
             }
             Message::SelectMatchedTargetApp(app_id) => {
-                self.apply_app_selection(&app_id, false);
+                self.expand_group_for_app(&app_id);
+                self.apply_app_selection(&app_id, false, false);
                 self.dialog = ActiveDialog::None;
                 self.scroll_to_app_in_table(&app_id);
             }
@@ -3525,6 +3568,7 @@ impl BulkUninstallerApp {
             return;
         }
         self.scheduled_tasks_scanning = true;
+        self.status_note = tr_key(self.lang(), "startup.loading.tasks").to_string();
         let mut apps_clone = self.apps.clone();
         context.spawn_background(move |_cancel| {
             Self::set_bg_thread_below_normal();

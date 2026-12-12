@@ -6,9 +6,16 @@ rust-version.workspace = true
 authors.workspace = true
 license.workspace = true
 
+[[bin]]
+name = "BURS-Automatizer"
+path = "src/main.rs"
+
 [dependencies]
 anyhow = { workspace = true }
 bcu-core = { path = "../bcu-core" }
 tracing = { workspace = true }
 windows = { workspace = true }
 windows-sys = { workspace = true }
+
+[build-dependencies]
+winresource = "0.1"

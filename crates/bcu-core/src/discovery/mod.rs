@@ -205,18 +205,25 @@ pub fn discover_installed_apps_progressive(
         Vec::new(),
     );
 
+    crate::logger::log_info("discovery", "discover_installed_apps_progressive: starting Stage 1");
     rayon::scope(|s| {
         s.spawn(|_| {
             if cfg.scan_registry {
+                crate::logger::log_info("discovery", "scan_registry: start");
                 registry_entries = registry::discover_registry();
+                crate::logger::log_info("discovery", &format!("scan_registry: done ({})", registry_entries.len()));
             }
         });
         s.spawn(|_| {
+            crate::logger::log_info("discovery", "msi: start");
             msi_products = msi::enumerate_msi_products();
+            crate::logger::log_info("discovery", &format!("msi: done ({})", msi_products.len()));
         });
         s.spawn(|_| {
             if cfg.scan_store_apps {
+                crate::logger::log_info("discovery", "store_apps: start");
                 b0 = store::discover_store_apps();
+                crate::logger::log_info("discovery", &format!("store_apps: done ({})", b0.len()));
             }
         });
         s.spawn(|_| {
@@ -241,7 +248,9 @@ pub fn discover_installed_apps_progressive(
         });
         s.spawn(|_| {
             if cfg.scan_winget {
+                crate::logger::log_info("discovery", "winget: start");
                 b5 = winget::discover_winget_apps();
+                crate::logger::log_info("discovery", &format!("winget: done ({})", b5.len()));
             }
         });
         s.spawn(|_| {
@@ -292,10 +301,13 @@ pub fn discover_installed_apps_progressive(
             .to_ascii_lowercase()
             .cmp(&b.display_name.to_ascii_lowercase())
     });
+    crate::logger::log_info("discovery", "Stage 1 emit");
     on_stage1(registry_entries.clone(), startups.clone());
 
     // Portable directory scan using full known-location skip list
+    crate::logger::log_info("discovery", "Stage 2 portable directory scan: start");
     let portable = directory::discover_portable_apps(&registry_entries, cfg);
+    crate::logger::log_info("discovery", &format!("Stage 2 portable directory scan: done ({})", portable.len()));
     if !portable.is_empty() {
         merge_results(&mut registry_entries, portable);
         if let Some(cache) = info_cache.as_ref() {
@@ -304,7 +316,9 @@ pub fn discover_installed_apps_progressive(
     }
 
     // Final parallel metadata enrichment (PE arch, FileVersionInfo, Quiet args, Size, Icons, Certs)
+    crate::logger::log_info("discovery", &format!("Stage 2 enrich_final: start ({} apps)", registry_entries.len()));
     enrich_final(&mut registry_entries, cfg);
+    crate::logger::log_info("discovery", "Stage 2 enrich_final: done");
 
     if let Some(mut cache) = info_cache {
         cache.update_from(&registry_entries);

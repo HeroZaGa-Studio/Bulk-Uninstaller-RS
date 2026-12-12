@@ -168,35 +168,20 @@ pub fn build_leftovers_page(
         );
     }
 
-    let left_list: View = if app.junk_scanning {
-        Border::new()
-            .padding(Thickness::xy(16.0, 24.0))
-            .content(
-                StackPanel::new()
-                    .orientation(Orientation::Horizontal)
-                    .spacing(10.0)
-                    .horizontal_alignment(HorizontalAlignment::Center)
-                    .vertical_alignment(VerticalAlignment::Center)
-                    .children((
-                        ProgressRing::new().width(20.0).height(20.0).is_active(true),
-                        TextBlock::new()
-                            .text(tr_key(lang, "leftovers.scanning"))
-                            .font_size(14.0)
-                            .font_weight(FontWeight::SEMI_BOLD)
-                            .vertical_alignment(VerticalAlignment::Center),
-                    )),
-            )
-            .into()
-    } else if app.junk_nodes_snapshot.is_empty() {
-        Border::new()
-            .padding(Thickness::xy(16.0, 24.0))
-            .content(
-                TextBlock::new()
-                    .text(tr_key(lang, "leftovers.empty"))
-                    .foreground(Color::argb(185, 205, 205, 205))
-                    .text_wrapping(TextWrapping::Wrap),
-            )
-            .into()
+    let left_list: View = if app.junk_nodes_snapshot.is_empty() {
+        if app.junk_scanning {
+            Border::new().into()
+        } else {
+            Border::new()
+                .padding(Thickness::xy(16.0, 24.0))
+                .content(
+                    TextBlock::new()
+                        .text(tr_key(lang, "leftovers.empty"))
+                        .foreground(Color::argb(185, 205, 205, 205))
+                        .text_wrapping(TextWrapping::Wrap),
+                )
+                .into()
+        }
     } else {
         let snap = Rc::clone(&app.junk_nodes_snapshot);
         let inspected_idx = app.junk_selected_detail_idx;
@@ -239,7 +224,9 @@ pub fn build_leftovers_page(
                     };
                     let s_cb = sender.clone();
                     let s_ins = sender.clone();
+                    let s_dbl = sender.clone();
                     let s_open = sender.clone();
+                    let was_selected = node.selected;
 
                     Border::new()
                         .height(58.0)
@@ -247,6 +234,14 @@ pub fn build_leftovers_page(
                         .padding(Thickness::xy(10.0, 6.0))
                         .corner_radius(CornerRadius::uniform(6.0))
                         .background(row_bg)
+                        .on_pointer_pressed(move |ev: PointerEventInfo| {
+                            if ev.is_left_button_pressed || ev.is_right_button_pressed {
+                                let _ = s_ins.send(Message::InspectJunkNode(orig_idx));
+                            }
+                        })
+                        .on_double_tapped(move || {
+                            let _ = s_dbl.send(Message::ToggleJunkSelected(orig_idx, !was_selected));
+                        })
                         .content(
                             Grid::new()
                                 .columns([GridLength::Auto, GridLength::STAR, GridLength::Auto])
@@ -297,17 +292,12 @@ pub fn build_leftovers_page(
                                         .vertical_alignment(VerticalAlignment::Center)
                                         .children((
                                             Button::new()
-                                                .content(tr_key(lang, "leftovers.why"))
-                                                .on_click(move || {
-                                                    let _ = s_ins
-                                                        .send(Message::InspectJunkNode(orig_idx));
-                                                }),
-                                            Button::new()
-                                                .content(tr_key(lang, "common.open"))
+                                                .content(FontIcon::new().glyph("\u{E838}").font_size(14.0))
                                                 .on_click(move || {
                                                     let _ = s_open
                                                         .send(Message::OpenJunkLocation(orig_idx));
-                                                }),
+                                                })
+                                                .tooltip(tr_key(lang, "common.open")),
                                         )),
                                 )),
                         )

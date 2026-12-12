@@ -128,8 +128,8 @@ pub enum MigrationMsg {
     ToggleSelectAll(bool),
     SelectWingetMatched,
     ToggleAppSelected(usize),
-    SelectRow(String),
-    SelectRestoreRow(usize),
+    SelectRow { id: String, toggle: bool, shift: bool },
+    SelectRestoreRow { idx: usize, toggle: bool, shift: bool },
     OpenApp(usize),
     OpenLocation(usize),
     OpenRestoreLocation(usize),
@@ -176,7 +176,9 @@ pub struct MigrationState {
     pub sort_col: MigrationSortCol,
     pub sort_asc: bool,
     focused_row_id: Option<String>,
+    anchor_row_id: Option<String>,
     focused_restore_idx: Option<usize>,
+    anchor_restore_idx: Option<usize>,
     selected_count: usize,
     list_rev: u64,
 
@@ -222,7 +224,9 @@ impl Default for MigrationState {
             sort_col: MigrationSortCol::App,
             sort_asc: true,
             focused_row_id: None,
+            anchor_row_id: None,
             focused_restore_idx: None,
+            anchor_restore_idx: None,
             selected_count: 0,
             list_rev: 1,
             manifest_snapshot: None,
@@ -411,19 +415,115 @@ impl MigrationState {
             MigrationMsg::ToggleAppSelected(idx) => {
                 if let Some(app) = self.apps.get_mut(idx) {
                     app.selected = !app.selected;
+                    let row_id = format!(
+                        "{}::{}",
+                        app.display_name,
+                        app.winget_id.as_deref().unwrap_or("")
+                    );
+                    self.anchor_row_id = Some(row_id.clone());
+                    self.focused_row_id = Some(row_id);
                     self.refresh_apps_snapshot();
                 }
             }
-            MigrationMsg::SelectRow(id) => {
-                if self.focused_row_id.as_deref() != Some(id.as_str()) {
+            MigrationMsg::SelectRow { id, toggle, shift } => {
+                let row_id_of = |a: &InstalledApp| {
+                    format!("{}::{}", a.display_name, a.winget_id.as_deref().unwrap_or(""))
+                };
+                if shift {
+                    let anchor_id = self
+                        .anchor_row_id
+                        .as_deref()
+                        .or(self.focused_row_id.as_deref());
+                    let anchor_vis = anchor_id.and_then(|aid| {
+                        self.filtered_snapshot
+                            .iter()
+                            .position(|&orig| row_id_of(&self.apps[orig]) == aid)
+                    });
+                    let target_vis = self
+                        .filtered_snapshot
+                        .iter()
+                        .position(|&orig| row_id_of(&self.apps[orig]) == id);
+                    if let (Some(a), Some(b)) = (anchor_vis, target_vis) {
+                        if !toggle {
+                            for app in &mut self.apps {
+                                app.selected = false;
+                            }
+                        }
+                        let (lo, hi) = if a <= b { (a, b) } else { (b, a) };
+                        for &orig in &self.filtered_snapshot[lo..=hi] {
+                            self.apps[orig].selected = true;
+                        }
+                        self.focused_row_id = Some(id);
+                        self.refresh_apps_snapshot();
+                    } else if let Some(&orig) = self
+                        .filtered_snapshot
+                        .iter()
+                        .find(|&&orig| row_id_of(&self.apps[orig]) == id)
+                    {
+                        self.apps[orig].selected = true;
+                        self.anchor_row_id = Some(id.clone());
+                        self.focused_row_id = Some(id);
+                        self.refresh_apps_snapshot();
+                    }
+                } else if toggle {
+                    if let Some(&orig) = self
+                        .filtered_snapshot
+                        .iter()
+                        .find(|&&orig| row_id_of(&self.apps[orig]) == id)
+                    {
+                        self.apps[orig].selected = !self.apps[orig].selected;
+                    }
+                    self.anchor_row_id = Some(id.clone());
                     self.focused_row_id = Some(id);
-                    self.list_rev = self.list_rev.wrapping_add(1);
+                    self.refresh_apps_snapshot();
+                } else {
+                    self.anchor_row_id = Some(id.clone());
+                    if self.focused_row_id.as_deref() != Some(id.as_str()) {
+                        self.focused_row_id = Some(id);
+                        self.list_rev = self.list_rev.wrapping_add(1);
+                    }
                 }
             }
-            MigrationMsg::SelectRestoreRow(idx) => {
-                if self.focused_restore_idx != Some(idx) {
-                    self.focused_restore_idx = Some(idx);
-                    self.restore_rev = self.restore_rev.wrapping_add(1);
+            MigrationMsg::SelectRestoreRow { idx, toggle, shift } => {
+                if shift {
+                    if let Some(m) = &mut self.loaded_manifest {
+                        let anchor = self
+                            .anchor_restore_idx
+                            .or(self.focused_restore_idx)
+                            .unwrap_or(idx)
+                            .min(m.apps.len().saturating_sub(1));
+                        let target = idx.min(m.apps.len().saturating_sub(1));
+                        if !toggle {
+                            for app in &mut m.apps {
+                                app.selected = false;
+                            }
+                        }
+                        let (lo, hi) = if anchor <= target {
+                            (anchor, target)
+                        } else {
+                            (target, anchor)
+                        };
+                        for app in &mut m.apps[lo..=hi] {
+                            app.selected = true;
+                        }
+                        self.focused_restore_idx = Some(idx);
+                        self.refresh_restore_snapshot();
+                    }
+                } else if toggle {
+                    if let Some(m) = &mut self.loaded_manifest {
+                        if let Some(app) = m.apps.get_mut(idx) {
+                            app.selected = !app.selected;
+                        }
+                        self.anchor_restore_idx = Some(idx);
+                        self.focused_restore_idx = Some(idx);
+                        self.refresh_restore_snapshot();
+                    }
+                } else {
+                    self.anchor_restore_idx = Some(idx);
+                    if self.focused_restore_idx != Some(idx) {
+                        self.focused_restore_idx = Some(idx);
+                        self.restore_rev = self.restore_rev.wrapping_add(1);
+                    }
                 }
             }
             MigrationMsg::OpenApp(_)
@@ -1415,9 +1515,18 @@ fn build_analyze_subpage(
                     .border_brush(border_brush)
                     .border_thickness(border_th)
                     .on_pointer_pressed(move |ev: PointerEventInfo| {
-                        if ev.is_left_button_pressed || ev.is_right_button_pressed {
-                            let _ = s_sel
-                                .send(Message::Migration(MigrationMsg::SelectRow(row_id.clone())));
+                        if ev.is_left_button_pressed {
+                            let _ = s_sel.send(Message::Migration(MigrationMsg::SelectRow {
+                                id: row_id.clone(),
+                                toggle: ev.modifiers.contains(InputModifiers::CONTROL),
+                                shift: ev.modifiers.contains(InputModifiers::SHIFT),
+                            }));
+                        } else if ev.is_right_button_pressed {
+                            let _ = s_sel.send(Message::Migration(MigrationMsg::SelectRow {
+                                id: row_id.clone(),
+                                toggle: false,
+                                shift: false,
+                            }));
                         }
                     })
                     .on_double_tapped(move || {
@@ -1697,9 +1806,22 @@ fn build_restore_subpage(
                         .border_brush(border_brush)
                         .border_thickness(border_th)
                         .on_pointer_pressed(move |ev: PointerEventInfo| {
-                            if ev.is_left_button_pressed || ev.is_right_button_pressed {
-                                let _ = s_focus
-                                    .send(Message::Migration(MigrationMsg::SelectRestoreRow(idx)));
+                            if ev.is_left_button_pressed {
+                                let _ = s_focus.send(Message::Migration(
+                                    MigrationMsg::SelectRestoreRow {
+                                        idx,
+                                        toggle: ev.modifiers.contains(InputModifiers::CONTROL),
+                                        shift: ev.modifiers.contains(InputModifiers::SHIFT),
+                                    },
+                                ));
+                            } else if ev.is_right_button_pressed {
+                                let _ = s_focus.send(Message::Migration(
+                                    MigrationMsg::SelectRestoreRow {
+                                        idx,
+                                        toggle: false,
+                                        shift: false,
+                                    },
+                                ));
                             }
                         })
                         .on_double_tapped(move || {

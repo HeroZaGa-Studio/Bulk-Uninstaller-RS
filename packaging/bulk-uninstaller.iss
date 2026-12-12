@@ -1,5 +1,5 @@
 #ifndef AppVersion
-  #define AppVersion "0.9.2"
+  #define AppVersion "1.0.1"
 #endif
 #ifndef Arch
   #define Arch "x64"
@@ -13,11 +13,11 @@
 
 #define MyAppGuid "{9C6D8A41-2E4F-4B18-8E3A-7F12D5E0A101}"
 #define MyAppId "{" + MyAppGuid
-#define MyAppName "Bulk Uninstaller RS"
-#define MyDefaultDir "{autopf}\Bulk Uninstaller RS"
-#define MyUiExe "bcu-ui.exe"
-#define MyAutoExe "bcu-automatizer.exe"
-#define MyCliExe "bcu-cli.exe"
+#define MyAppName "BUninstaller RS"
+#define MyDefaultDir "{autopf}\BUninstaller RS"
+#define MyUiExe "BUninstaller-RS.exe"
+#define MyAutoExe "BURS-Automatizer.exe"
+#define MyCliExe "BURS-CLI.exe"
 
 [Setup]
 AppId={#MyAppId}
@@ -56,15 +56,19 @@ SolidCompression=yes
 #ifdef SetupIcon
   #if SetupIcon != ""
 SetupIconFile={#SetupIcon}
+  #else
+SetupIconFile=..\icons\setup.ico
   #endif
+#else
+SetupIconFile=..\icons\setup.ico
 #endif
-UninstallDisplayIcon={app}\{#MyUiExe}
+UninstallDisplayIcon={app}\unins.ico
 UninstallDisplayName={#MyAppName}
 OutputDir={#OutputDir}
 OutputBaseFilename={#OutputBaseFilename}
 ShowLanguageDialog=no
 CloseApplications=yes
-CloseApplicationsFilter=bcu-ui*.exe,bcu-cli*.exe,bcu-automatizer*.exe
+CloseApplicationsFilter=BUninstaller-RS*.exe,BURS-CLI*.exe,BURS-Automatizer*.exe,bcu-ui*.exe,bcu-cli*.exe,bcu-automatizer*.exe
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -97,6 +101,7 @@ portuguese.DowngradePrompt=Já está instalada uma versão mais recente (%1 v%2)
 brazilianportuguese.DowngradePrompt=Já há uma versão mais recente instalada (%1 v%2).%nDeseja continuar mesmo assim com a versão %3?
 
 [Files]
+Source: "..\icons\unins.ico"; DestDir: "{app}"; Flags: ignoreversion
 #if UniversalMode == "1"
 Source: "{#PayloadUiExeArm64}"; DestDir: "{app}"; DestName: "{#MyUiExe}"; Check: IsArm64; Flags: ignoreversion
 Source: "{#PayloadAutoExeArm64}"; DestDir: "{app}"; DestName: "{#MyAutoExe}"; Check: IsArm64; Flags: ignoreversion
@@ -139,6 +144,9 @@ end;
 
 procedure StopRunningTargets;
 begin
+  RunHiddenCmd('{sys}\taskkill.exe', '/IM BUninstaller-RS.exe /F');
+  RunHiddenCmd('{sys}\taskkill.exe', '/IM BURS-Automatizer.exe /F');
+  RunHiddenCmd('{sys}\taskkill.exe', '/IM BURS-CLI.exe /F');
   RunHiddenCmd('{sys}\taskkill.exe', '/IM bcu-ui.exe /F');
   RunHiddenCmd('{sys}\taskkill.exe', '/IM bcu-automatizer.exe /F');
   RunHiddenCmd('{sys}\taskkill.exe', '/IM bcu-cli.exe /F');

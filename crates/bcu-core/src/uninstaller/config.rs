@@ -58,10 +58,12 @@ impl Default for UninstallationSettings {
 
 pub fn discover_automatizer_exe() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
-    let candidate = exe.parent()?.join("bcu-automatizer.exe");
-    if candidate.is_file() {
-        Some(candidate)
-    } else {
-        None
+    let parent = exe.parent()?;
+    for name in ["BURS-Automatizer.exe", "bcu-automatizer.exe"] {
+        let candidate = parent.join(name);
+        if candidate.is_file() {
+            return Some(candidate);
+        }
     }
+    None
 }
