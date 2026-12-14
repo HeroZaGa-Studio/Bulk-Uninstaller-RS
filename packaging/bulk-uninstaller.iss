@@ -1,5 +1,5 @@
 #ifndef AppVersion
-  #define AppVersion "1.1.2"
+  #define AppVersion "1.1.3"
 #endif
 #ifndef Arch
   #define Arch "x64"
@@ -57,13 +57,13 @@ SolidCompression=yes
   #if SetupIcon != ""
 SetupIconFile={#SetupIcon}
   #else
-SetupIconFile=assets\setup.ico
+SetupIconFile=..\assets\icons\app\setup.ico
   #endif
 #else
-SetupIconFile=assets\setup.ico
+SetupIconFile=..\assets\icons\app\setup.ico
 #endif
 Uninstallable=yes
-UninstallDisplayIcon={app}\unins.ico
+UninstallDisplayIcon={app}\{#MyUiExe},1
 UninstallDisplayName={#MyAppName}
 OutputDir={#OutputDir}
 OutputBaseFilename={#OutputBaseFilename}
@@ -109,7 +109,6 @@ portuguese.UninstallExePrefix=Desinstalar
 brazilianportuguese.UninstallExePrefix=Desinstalar
 
 [Files]
-Source: "assets\unins.ico"; DestDir: "{app}"; Flags: ignoreversion
 #if UniversalMode == "1"
 Source: "{#PayloadUiExeArm64}"; DestDir: "{app}"; DestName: "{#MyUiExe}"; Check: IsArm64; Flags: ignoreversion
 Source: "{#PayloadAutoExeArm64}"; DestDir: "{app}"; DestName: "{#MyAutoExe}"; Check: IsArm64; Flags: ignoreversion

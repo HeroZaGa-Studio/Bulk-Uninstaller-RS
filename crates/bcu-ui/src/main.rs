@@ -32,7 +32,7 @@ use std::rc::Rc;
 use table_view::build_table_and_treemap;
 use windows_reactor::*;
 
-static APP_ICON_BYTES: &[u8] = include_bytes!("../assets/app.ico");
+static APP_ICON_BYTES: &[u8] = include_bytes!("../../../assets/icons/app/app.ico");
 
 pub(crate) fn ensure_window_icon_path() -> Option<String> {
     use std::sync::OnceLock;

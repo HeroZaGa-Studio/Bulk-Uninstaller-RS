@@ -20,7 +20,7 @@ param(
     [switch]$SkipBuild,
 
     [Parameter(Mandatory = $false)]
-    [switch]$Clean
+    [switch]$KeepOld
 )
 
 $ErrorActionPreference = "Stop"
@@ -107,7 +107,7 @@ function New-PortableZip {
 
 $Iscc = Get-InnoCompiler
 New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
-if ($Clean) {
+if (-not $KeepOld) {
     Clear-DistDir -DistDir $OutDir
 }
 
