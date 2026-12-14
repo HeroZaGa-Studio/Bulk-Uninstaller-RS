@@ -1,5 +1,5 @@
 #ifndef AppVersion
-  #define AppVersion "1.0.1"
+  #define AppVersion "1.1.0"
 #endif
 #ifndef Arch
   #define Arch "x64"
@@ -57,11 +57,12 @@ SolidCompression=yes
   #if SetupIcon != ""
 SetupIconFile={#SetupIcon}
   #else
-SetupIconFile=..\icons\setup.ico
+SetupIconFile=assets\setup.ico
   #endif
 #else
-SetupIconFile=..\icons\setup.ico
+SetupIconFile=assets\setup.ico
 #endif
+Uninstallable=yes
 UninstallDisplayIcon={app}\unins.ico
 UninstallDisplayName={#MyAppName}
 OutputDir={#OutputDir}
@@ -100,8 +101,16 @@ french.DowngradePrompt=Une version plus récente (%1 v%2) est déjà installée.
 portuguese.DowngradePrompt=Já está instalada uma versão mais recente (%1 v%2).%nPretende continuar mesmo assim com a versão %3?
 brazilianportuguese.DowngradePrompt=Já há uma versão mais recente instalada (%1 v%2).%nDeseja continuar mesmo assim com a versão %3?
 
+english.UninstallExePrefix=Uninstall
+spanish.UninstallExePrefix=Desinstalar
+german.UninstallExePrefix=Deinstallieren
+french.UninstallExePrefix=Désinstaller
+portuguese.UninstallExePrefix=Desinstalar
+brazilianportuguese.UninstallExePrefix=Desinstalar
+
 [Files]
-Source: "..\icons\unins.ico"; DestDir: "{app}"; Flags: ignoreversion
+Source: "assets\unins.ico"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\target\tools\rcedit.exe"; Flags: dontcopy
 #if UniversalMode == "1"
 Source: "{#PayloadUiExeArm64}"; DestDir: "{app}"; DestName: "{#MyUiExe}"; Check: IsArm64; Flags: ignoreversion
 Source: "{#PayloadAutoExeArm64}"; DestDir: "{app}"; DestName: "{#MyAutoExe}"; Check: IsArm64; Flags: ignoreversion
@@ -135,6 +144,15 @@ Root: HKA; Subkey: "Software\Yishian Labs\Bulk Uninstaller RS"; ValueType: strin
 Root: HKA; Subkey: "Software\Yishian Labs\Bulk Uninstaller RS"; ValueType: string; ValueName: "Version"; ValueData: "{#AppVersion}"
 
 [Code]
+#ifdef UNICODE
+  #define AW "W"
+#else
+  #define AW "A"
+#endif
+
+function SetFileAttributes(lpFileName: string; dwFileAttributes: DWORD): BOOL;
+  external 'SetFileAttributes{#AW}@kernel32.dll stdcall';
+
 procedure RunHiddenCmd(const FileName, Params: string);
 var
   ResultCode: Integer;
@@ -225,10 +243,45 @@ begin
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
+var
+  OldExe, NewExe, OldDat, NewDat, RegKey, UninstName: String;
+  Rc: Integer;
 begin
   if CurStep = ssInstall then
   begin
     StopRunningTargets;
+  end
+  else if CurStep = ssPostInstall then
+  begin
+    UninstName := CustomMessage('UninstallExePrefix') + ' {#MyAppName}';
+
+    OldExe := ExpandConstant('{app}\unins000.exe');
+    NewExe := ExpandConstant('{app}\') + UninstName + '.exe';
+    OldDat := ExpandConstant('{app}\unins000.dat');
+    NewDat := ExpandConstant('{app}\') + UninstName + '.dat';
+
+    if FileExists(OldExe) and FileExists(OldDat) then
+    begin
+      if FileExists(NewExe) then DeleteFile(NewExe);
+      if FileExists(NewDat) then DeleteFile(NewDat);
+
+      if RenameFile(OldExe, NewExe) and RenameFile(OldDat, NewDat) then
+      begin
+        // $2 = FILE_ATTRIBUTE_HIDDEN | $4 = FILE_ATTRIBUTE_SYSTEM
+        SetFileAttributes(NewDat, $2 or $4);
+
+        try
+          ExtractTemporaryFile('rcedit.exe');
+          Exec(ExpandConstant('{tmp}\rcedit.exe'), '"' + NewExe + '" --set-icon "' + ExpandConstant('{app}\unins.ico') + '"', '', SW_HIDE, ewWaitUntilTerminated, Rc);
+        except
+        end;
+
+        RegKey := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#MyAppGuid}_is1';
+        RegWriteStringValue(HKA, RegKey, 'UninstallString', '"' + NewExe + '"');
+        RegWriteStringValue(HKA, RegKey, 'QuietUninstallString', '"' + NewExe + '" /SILENT');
+        RegWriteStringValue(HKA, RegKey, 'DisplayIcon', NewExe);
+      end;
+    end;
   end;
 end;
 

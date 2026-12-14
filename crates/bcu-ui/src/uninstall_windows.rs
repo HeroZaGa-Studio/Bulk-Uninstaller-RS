@@ -53,6 +53,53 @@ fn center_window_position(width_dip: f64, height_dip: f64) -> Option<ScreenPoint
     })
 }
 
+fn modern_progress_bar(value: f64, max: f64, height: f64, is_dark: bool) -> View {
+    let pct = (value / max.max(1.0)).clamp(0.0, 1.0);
+    let track_bg = if is_dark {
+        Color::argb(40, 255, 255, 255)
+    } else {
+        Color::argb(26, 0, 0, 0)
+    };
+    let track_border = if is_dark {
+        Color::argb(42, 255, 255, 255)
+    } else {
+        Color::argb(38, 0, 0, 0)
+    };
+    let radius = (height / 2.0).min(6.0);
+    let inner_radius = (radius - 1.0).max(2.0);
+
+    let inner: View = if pct <= 0.001 {
+        Border::new().into()
+    } else if pct >= 0.999 {
+        Border::new()
+            .background(ThemeBrush::Accent)
+            .corner_radius(CornerRadius::uniform(inner_radius))
+            .into()
+    } else {
+        Grid::new()
+            .columns([GridLength::Star(pct), GridLength::Star(1.0 - pct)])
+            .children((
+                Border::new()
+                    .grid_column(0)
+                    .background(ThemeBrush::Accent)
+                    .corner_radius(CornerRadius::uniform(inner_radius)),
+                Border::new().grid_column(1),
+            ))
+            .into()
+    };
+
+    Border::new()
+        .height(height)
+        .horizontal_alignment(HorizontalAlignment::Stretch)
+        .background(track_bg)
+        .border_brush(track_border)
+        .border_thickness(Thickness::uniform(1.0))
+        .corner_radius(CornerRadius::uniform(radius))
+        .padding(Thickness::uniform(1.0))
+        .content(inner)
+        .into()
+}
+
 fn current_process_hwnd() -> *mut std::ffi::c_void {
     unsafe {
         let hwnd = GetForegroundWindow();
@@ -417,12 +464,17 @@ impl Component for SmallProgressWindow {
         let client_h = match &self.phase {
             SmallPhase::CreatingRestorePoint
             | SmallPhase::RunningPreCommands
-            | SmallPhase::RunningPostCommands => 116.0,
-            SmallPhase::ScanningJunk { .. } | SmallPhase::DeletingJunk { .. } => 144.0,
+            | SmallPhase::RunningPostCommands => 148.0,
+            SmallPhase::ScanningJunk { .. } | SmallPhase::DeletingJunk { .. } => 186.0,
             SmallPhase::AskRestorePoint
             | SmallPhase::RestorePointError(_)
             | SmallPhase::AskLookForJunk
-            | SmallPhase::NoJunkFound => 160.0,
+            | SmallPhase::NoJunkFound => 192.0,
+        };
+        let is_dark = match self.win_theme {
+            WindowTheme::Dark => true,
+            WindowTheme::Light => false,
+            WindowTheme::System => bcu_core::system_prefers_dark_mode(),
         };
         let mut visuals = WindowVisuals::new()
             .backdrop(SystemBackdrop::Mica)
@@ -433,6 +485,9 @@ impl Component for SmallProgressWindow {
             .always_on_top(true);
         if let Some(pos) = center_window_position(500.0, client_h) {
             visuals = visuals.initial_position(pos);
+        }
+        if let Some(icon_path) = crate::ensure_window_icon_path() {
+            visuals = visuals.icon(icon_path);
         }
         context.window_visuals(visuals);
 
@@ -571,14 +626,14 @@ impl Component for SmallProgressWindow {
             } => (
                 tr_key(lang, "small.looking_junk"),
                 StackPanel::new()
-                    .spacing(8.0)
-                    .horizontal_alignment(HorizontalAlignment::Center)
+                    .spacing(10.0)
                     .vertical_alignment(VerticalAlignment::Center)
                     .children((
                         TextBlock::new()
                             .text(tr_key(lang, "small.looking_junk"))
                             .font_size(14.5)
                             .font_weight(FontWeight::SEMI_BOLD)
+                            .horizontal_alignment(HorizontalAlignment::Center)
                             .text_alignment(TextAlignment::Center),
                         TextBlock::new()
                             .text(if current_item.is_empty() {
@@ -586,15 +641,11 @@ impl Component for SmallProgressWindow {
                             } else {
                                 format!("{completed} / {total} — {current_item}")
                             })
-                            .font_size(12.0),
-                        ProgressBar::new()
-                            .minimum(0.0)
-                            .maximum((*total).max(1) as f64)
-                            .value(*completed as f64),
-                        ProgressBar::new()
-                            .minimum(0.0)
-                            .maximum(100.0)
-                            .value(*sub_percent as f64),
+                            .font_size(12.0)
+                            .horizontal_alignment(HorizontalAlignment::Center)
+                            .text_trimming(TextTrimming::CharacterEllipsis),
+                        modern_progress_bar(*completed as f64, (*total).max(1) as f64, 16.0, is_dark),
+                        modern_progress_bar(*sub_percent as f64, 100.0, 12.0, is_dark),
                     ))
                     .into(),
             ),
@@ -619,22 +670,20 @@ impl Component for SmallProgressWindow {
             } => (
                 tr_key(lang, "small.removing_junk"),
                 StackPanel::new()
-                    .spacing(8.0)
-                    .horizontal_alignment(HorizontalAlignment::Center)
+                    .spacing(10.0)
                     .vertical_alignment(VerticalAlignment::Center)
                     .children((
                         TextBlock::new()
                             .text(tr_key(lang, "small.removing_junk"))
                             .font_size(14.5)
-                            .font_weight(FontWeight::SEMI_BOLD),
+                            .font_weight(FontWeight::SEMI_BOLD)
+                            .horizontal_alignment(HorizontalAlignment::Center),
                         TextBlock::new()
                             .text(format!("{completed} / {total} — {current_item}"))
                             .font_size(12.0)
+                            .horizontal_alignment(HorizontalAlignment::Center)
                             .text_trimming(TextTrimming::CharacterEllipsis),
-                        ProgressBar::new()
-                            .minimum(0.0)
-                            .maximum((*total).max(1) as f64)
-                            .value(*completed as f64),
+                        modern_progress_bar(*completed as f64, (*total).max(1) as f64, 16.0, is_dark),
                     ))
                     .into(),
             ),
@@ -654,7 +703,17 @@ impl Component for SmallProgressWindow {
             ),
         };
         context.window_title(title);
-        Border::new().padding(Thickness::uniform(16.0)).content(body).into()
+        let title_bar = TitleBar::new().preferred_height(WindowTitleBarHeight::Standard);
+        Grid::new()
+            .rows([GridLength::Auto, GridLength::STAR])
+            .children((
+                Border::new().grid_row(0).content(title_bar),
+                Border::new()
+                    .grid_row(1)
+                    .padding(Thickness::new(16.0, 4.0, 16.0, 16.0))
+                    .content(body),
+            ))
+            .into()
     }
 }
 
@@ -1232,6 +1291,9 @@ impl Component for UninstallProgressWindow {
         if let Some(pos) = top_right_workarea_pos(656) {
             visuals = visuals.initial_position(pos);
         }
+        if let Some(icon_path) = crate::ensure_window_icon_path() {
+            visuals = visuals.icon(icon_path);
+        }
         context.window_visuals(visuals);
         context.window_title(if self.live_settings.simulate {
             tr_key(lang, "prog.title_sim")
@@ -1776,10 +1838,12 @@ impl Component for UninstallProgressWindow {
                         .text(status_label)
                         .font_size(12.5)
                         .text_wrapping(TextWrapping::Wrap),
-                    ProgressBar::new()
-                        .minimum(0.0)
-                        .maximum(snap.total_count.max(1) as f64)
-                        .value(snap.done_count as f64),
+                    modern_progress_bar(
+                        snap.done_count as f64,
+                        snap.total_count.max(1) as f64,
+                        14.0,
+                        is_dark,
+                    ),
                     Grid::new()
                         .columns([GridLength::STAR, GridLength::Auto])
                         .children((
@@ -1800,11 +1864,18 @@ impl Component for UninstallProgressWindow {
                 .into(),
         );
 
+        let title_bar = TitleBar::new().preferred_height(WindowTitleBarHeight::Standard);
         let root_view: View = Grid::new()
-            .margin(Thickness::uniform(12.0))
-            .row_spacing(8.0)
-            .rows(rows_spec)
-            .children(main_children)
+            .rows([GridLength::Auto, GridLength::STAR])
+            .children((
+                Border::new().grid_row(0).content(title_bar),
+                Grid::new()
+                    .grid_row(1)
+                    .margin(Thickness::new(12.0, 4.0, 12.0, 12.0))
+                    .row_spacing(8.0)
+                    .rows(rows_spec)
+                    .children(main_children),
+            ))
             .into();
 
         self.attach_sub_dialog(root_view, context)
@@ -2363,6 +2434,9 @@ impl Component for JunkReviewWindow {
         if let Some(pos) = center_window_position(940.0, 620.0) {
             visuals = visuals.initial_position(pos);
         }
+        if let Some(icon_path) = crate::ensure_window_icon_path() {
+            visuals = visuals.icon(icon_path);
+        }
         context.window_visuals(visuals);
         context.window_title(tr_key(lang, "junk.title_review"));
 
@@ -2846,20 +2920,27 @@ impl Component for JunkReviewWindow {
                     )),
             ));
 
+        let title_bar = TitleBar::new().preferred_height(WindowTitleBarHeight::Standard);
         let root_view: View = Grid::new()
-            .margin(Thickness::uniform(14.0))
-            .row_spacing(10.0)
-            .rows([
-                GridLength::Auto,
-                GridLength::Auto,
-                GridLength::STAR,
-                GridLength::Auto,
-            ])
+            .rows([GridLength::Auto, GridLength::STAR])
             .children((
-                Border::new().grid_row(0).content(top_info),
-                Border::new().grid_row(1).content(controls_row),
-                table_card.grid_row(2),
-                Border::new().grid_row(3).content(footer),
+                Border::new().grid_row(0).content(title_bar),
+                Grid::new()
+                    .grid_row(1)
+                    .margin(Thickness::new(14.0, 4.0, 14.0, 14.0))
+                    .row_spacing(10.0)
+                    .rows([
+                        GridLength::Auto,
+                        GridLength::Auto,
+                        GridLength::STAR,
+                        GridLength::Auto,
+                    ])
+                    .children((
+                        Border::new().grid_row(0).content(top_info),
+                        Border::new().grid_row(1).content(controls_row),
+                        table_card.grid_row(2),
+                        Border::new().grid_row(3).content(footer),
+                    )),
             ))
             .into();
 

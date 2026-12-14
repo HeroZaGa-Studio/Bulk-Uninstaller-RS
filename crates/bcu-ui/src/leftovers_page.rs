@@ -61,10 +61,6 @@ pub fn build_leftovers_page(
                 .orientation(Orientation::Horizontal)
                 .spacing(8.0)
                 .children((
-                    ProgressRing::new()
-                        .width(18.0)
-                        .height(18.0)
-                        .is_active(app.junk_scanning),
                     Button::new()
                         .content(tr_key(lang, "leftovers.scan_orphans"))
                         .is_enabled(!app.junk_scanning)
@@ -432,8 +428,7 @@ pub fn build_leftovers_page(
     rows_spec.push(GridLength::STAR);
     main_children.push(Border::new().grid_row(split_row).content(split).into());
 
-    Border::new()
-        .margin(Thickness::new(14.0, 8.0, 14.0, 12.0))
+    let card = Border::new()
         .padding(Thickness::xy(16.0, 14.0))
         .background(ThemeBrush::CardBackground)
         .border_brush(ThemeBrush::CardStroke)
@@ -444,6 +439,58 @@ pub fn build_leftovers_page(
                 .rows(rows_spec)
                 .row_spacing(10.0)
                 .children(main_children),
-        )
+        );
+
+    let mut outer_rows = vec![GridLength::STAR];
+    let mut outer_children: Vec<View> = vec![Border::new().grid_row(0).content(card).into()];
+
+    if app.show_statusbar {
+        let status_text = if app.junk_scanning && app.status_note.is_empty() {
+            tr_key(lang, "small.looking_junk")
+        } else {
+            &app.status_note
+        };
+        let summary_text = tr_fmt(
+            lang,
+            "leftovers.summary",
+            &[
+                &app.junk_nodes.len().to_string(),
+                &selected_count.to_string(),
+                &format_kb(selected_kb),
+            ],
+        );
+        let status_bar = Grid::new()
+            .columns([GridLength::STAR, GridLength::Auto])
+            .column_spacing(12.0)
+            .children((
+                StackPanel::new()
+                    .grid_column(0)
+                    .orientation(Orientation::Horizontal)
+                    .spacing(8.0)
+                    .children((
+                        ProgressRing::new()
+                            .width(16.0)
+                            .height(16.0)
+                            .is_active(app.junk_scanning),
+                        TextBlock::new()
+                            .text(status_text)
+                            .vertical_alignment(VerticalAlignment::Center)
+                            .text_trimming(TextTrimming::CharacterEllipsis),
+                    )),
+                TextBlock::new()
+                    .grid_column(1)
+                    .text(summary_text)
+                    .font_weight(FontWeight::SEMI_BOLD)
+                    .vertical_alignment(VerticalAlignment::Center),
+            ));
+        outer_rows.push(GridLength::Auto);
+        outer_children.push(Border::new().grid_row(1).content(status_bar).into());
+    }
+
+    Grid::new()
+        .margin(Thickness::new(14.0, 8.0, 14.0, 10.0))
+        .row_spacing(8.0)
+        .rows(outer_rows)
+        .children(outer_children)
         .into()
 }

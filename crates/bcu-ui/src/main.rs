@@ -32,6 +32,30 @@ use std::rc::Rc;
 use table_view::build_table_and_treemap;
 use windows_reactor::*;
 
+static APP_ICON_BYTES: &[u8] = include_bytes!("../assets/app.ico");
+
+pub(crate) fn ensure_window_icon_path() -> Option<String> {
+    use std::sync::OnceLock;
+    static ICON_PATH: OnceLock<Option<String>> = OnceLock::new();
+    ICON_PATH
+        .get_or_init(|| {
+            let dir = std::env::var_os("LOCALAPPDATA")
+                .map(std::path::PathBuf::from)
+                .map(|p| p.join("BUninstaller-RS"))
+                .unwrap_or_else(std::env::temp_dir);
+            let _ = std::fs::create_dir_all(&dir);
+            let path = dir.join("app.ico");
+            let needs_write = std::fs::metadata(&path)
+                .map(|m| m.len() != APP_ICON_BYTES.len() as u64)
+                .unwrap_or(true);
+            if needs_write && std::fs::write(&path, APP_ICON_BYTES).is_err() {
+                return None;
+            }
+            Some(path.to_string_lossy().into_owned())
+        })
+        .clone()
+}
+
 impl Component for BulkUninstallerApp {
     type Input = MainWindowInput;
     type Message = Message;
@@ -78,6 +102,9 @@ impl Component for BulkUninstallerApp {
             visuals = visuals.initial_placement(wp);
         } else {
             visuals = visuals.client_size(1440.0, 860.0);
+        }
+        if let Some(icon_path) = ensure_window_icon_path() {
+            visuals = visuals.icon(icon_path);
         }
         context.window_visuals(visuals);
         context.on_window_size(context.callback(Message::WindowResized));
@@ -193,12 +220,14 @@ impl Component for BulkUninstallerApp {
             }))
             .content(page_content);
 
+        let title_bar = TitleBar::new()
+            .preferred_height(WindowTitleBarHeight::Standard)
+            .left_header(build_menu_bar(self, context));
+
         let shell = Grid::new()
             .rows([GridLength::Auto, GridLength::STAR])
             .children((
-                Border::new()
-                    .grid_row(0)
-                    .content(build_menu_bar(self, context)),
+                Border::new().grid_row(0).content(title_bar),
                 Border::new().grid_row(1).content(nav),
             ));
 

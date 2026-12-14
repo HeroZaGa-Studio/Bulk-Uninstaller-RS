@@ -1158,31 +1158,26 @@ pub fn build_migration_page(
     let lang = app.lang();
     let st = &app.migration;
 
-    let sub_tabs = StackPanel::new()
-        .orientation(Orientation::Horizontal)
-        .spacing(8.0)
-        .children((
-            Button::new()
-                .style(if st.sub_tab == MigrationSubTab::AnalyzeExport {
-                    ButtonStyle::Accent
-                } else {
-                    ButtonStyle::Subtle
-                })
-                .content(tr_key(lang, "mig.subtab.analyze"))
-                .on_click(context.message(Message::Migration(MigrationMsg::SetSubTab(
-                    MigrationSubTab::AnalyzeExport,
-                )))),
-            Button::new()
-                .style(if st.sub_tab == MigrationSubTab::RestoreInstall {
-                    ButtonStyle::Accent
-                } else {
-                    ButtonStyle::Subtle
-                })
-                .content(tr_key(lang, "mig.subtab.restore"))
-                .on_click(context.message(Message::Migration(MigrationMsg::SetSubTab(
-                    MigrationSubTab::RestoreInstall,
-                )))),
-        ));
+    let analyze_label = tr_key(lang, "mig.subtab.analyze");
+    let restore_label = tr_key(lang, "mig.subtab.restore");
+    let sub_tabs = SelectorBar::new()
+        .items((
+            SelectorBarItem::new()
+                .text(analyze_label)
+                .icon(Icon::font("\u{E721}"))
+                .is_selected(st.sub_tab == MigrationSubTab::AnalyzeExport),
+            SelectorBarItem::new()
+                .text(restore_label)
+                .icon(Icon::font("\u{E896}"))
+                .is_selected(st.sub_tab == MigrationSubTab::RestoreInstall),
+        ))
+        .on_selected_text_changed(context.callback(move |selected: Option<Rc<str>>| {
+            let tab = match selected.as_deref() {
+                Some(t) if t == restore_label => MigrationSubTab::RestoreInstall,
+                _ => MigrationSubTab::AnalyzeExport,
+            };
+            Message::Migration(MigrationMsg::SetSubTab(tab))
+        }));
 
     let content = match st.sub_tab {
         MigrationSubTab::AnalyzeExport => build_analyze_subpage(app, lang, context),

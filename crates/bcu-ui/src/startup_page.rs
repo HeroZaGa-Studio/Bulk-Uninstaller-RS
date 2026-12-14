@@ -519,7 +519,7 @@ fn render_entries_page(
     on_search: Callback<Rc<str>>,
     filter_chips: Vec<View>,
     scope_selector: Option<View>,
-    _loading_msg: &str,
+    loading_msg: &str,
     empty_msg: &str,
 ) -> View {
     let lang = app.lang();
@@ -533,15 +533,6 @@ fn render_entries_page(
             .on_toggled(context.callback(Message::ToggleShowProtectedStartups))
             .into(),
     );
-    if is_scanning {
-        header_right.push(
-            ProgressRing::new()
-                .width(18.0)
-                .height(18.0)
-                .is_active(true)
-                .into(),
-        );
-    }
     header_right.push(
         Button::new()
             .content(if app.startups_scanning {
@@ -1004,8 +995,7 @@ fn render_entries_page(
             .into()
     };
 
-    Border::new()
-        .margin(Thickness::new(14.0, 8.0, 14.0, 12.0))
+    let card = Border::new()
         .padding(Thickness::xy(16.0, 14.0))
         .background(ThemeBrush::CardBackground)
         .border_brush(ThemeBrush::CardStroke)
@@ -1020,6 +1010,59 @@ fn render_entries_page(
                     Border::new().grid_row(1).content(filter_bar),
                     Border::new().grid_row(2).content(rows_content),
                 )),
-        )
+        );
+
+    let mut outer_rows = vec![GridLength::STAR];
+    let mut outer_children: Vec<View> = vec![Border::new().grid_row(0).content(card).into()];
+
+    if app.show_statusbar {
+        let status_text = if is_scanning {
+            loading_msg
+        } else {
+            &app.status_note
+        };
+        let summary_text = tr_fmt(
+            lang,
+            "startup.summary",
+            &[
+                &total_count.to_string(),
+                &enabled_count.to_string(),
+                &disabled_count.to_string(),
+                &linked_count.to_string(),
+            ],
+        );
+        let status_bar = Grid::new()
+            .columns([GridLength::STAR, GridLength::Auto])
+            .column_spacing(12.0)
+            .children((
+                StackPanel::new()
+                    .grid_column(0)
+                    .orientation(Orientation::Horizontal)
+                    .spacing(8.0)
+                    .children((
+                        ProgressRing::new()
+                            .width(16.0)
+                            .height(16.0)
+                            .is_active(is_scanning),
+                        TextBlock::new()
+                            .text(status_text)
+                            .vertical_alignment(VerticalAlignment::Center)
+                            .text_trimming(TextTrimming::CharacterEllipsis),
+                    )),
+                TextBlock::new()
+                    .grid_column(1)
+                    .text(summary_text)
+                    .font_weight(FontWeight::SEMI_BOLD)
+                    .vertical_alignment(VerticalAlignment::Center),
+            ));
+        outer_rows.push(GridLength::Auto);
+        outer_children.push(Border::new().grid_row(1).content(status_bar).into());
+    }
+
+    Grid::new()
+        .margin(Thickness::new(14.0, 8.0, 14.0, 10.0))
+        .row_spacing(8.0)
+        .rows(outer_rows)
+        .children(outer_children)
         .into()
 }

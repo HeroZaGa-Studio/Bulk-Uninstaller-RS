@@ -1,13 +1,13 @@
 fn main() {
     println!("cargo:rerun-if-changed=bcu-ui.manifest");
-    println!("cargo:rerun-if-changed=../../icons/app.ico");
+    println!("cargo:rerun-if-changed=assets/app.ico");
 
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
     }
 
     let mut res = winresource::WindowsResource::new();
-    res.set_icon("../../icons/app.ico");
+    res.set_icon("assets/app.ico");
     res.set("ProductName", "BUninstaller RS");
     res.set("FileDescription", "BUninstaller RS");
 
