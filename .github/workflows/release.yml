@@ -46,16 +46,6 @@ jobs:
           }
           $found | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
 
-      - name: Ensure rcedit for Uninstaller Icon
-        shell: pwsh
-        run: |
-          $toolsDir = Join-Path (Get-Location).Path "target\tools"
-          New-Item -ItemType Directory -Path $toolsDir -Force | Out-Null
-          $rceditPath = Join-Path $toolsDir "rcedit.exe"
-          if (-not (Test-Path $rceditPath)) {
-            Invoke-WebRequest -Uri "https://github.com/electron/rcedit/releases/latest/download/rcedit-x86.exe" -OutFile $rceditPath -UseBasicParsing
-          }
-
       - name: Determine Version
         id: ver
         shell: pwsh

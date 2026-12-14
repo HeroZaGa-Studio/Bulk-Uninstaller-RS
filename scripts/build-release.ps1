@@ -28,7 +28,6 @@ $RootDir = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 $CargoPath = Join-Path $RootDir "Cargo.toml"
 $IssPath = Join-Path $RootDir "packaging\bulk-uninstaller.iss"
 $OutDir = Join-Path $RootDir "target\packages"
-$ToolsDir = Join-Path $RootDir "target\tools"
 $Utf8NoBom = [System.Text.UTF8Encoding]::new($false)
 
 if (-not (Test-Path -LiteralPath $CargoPath)) {
@@ -73,15 +72,6 @@ function Get-InnoCompiler {
     throw "No se encontro Inno Setup 7 (ISCC.exe). Instalalo para generar los instaladores."
 }
 
-function Ensure-Rcedit {
-    New-Item -ItemType Directory -Path $ToolsDir -Force | Out-Null
-    $rceditPath = Join-Path $ToolsDir "rcedit.exe"
-    if (-not (Test-Path -LiteralPath $rceditPath)) {
-        Write-Host "Descargando rcedit-x86.exe para icono del desinstalador..." -ForegroundColor Yellow
-        Invoke-WebRequest -Uri "https://github.com/electron/rcedit/releases/latest/download/rcedit-x86.exe" -OutFile $rceditPath -UseBasicParsing
-    }
-}
-
 function New-PortableZip {
     param(
         [hashtable]$Payloads,
@@ -116,7 +106,6 @@ function New-PortableZip {
 }
 
 $Iscc = Get-InnoCompiler
-Ensure-Rcedit
 New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
 if ($Clean) {
     Clear-DistDir -DistDir $OutDir

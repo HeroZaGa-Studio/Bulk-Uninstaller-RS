@@ -1,5 +1,5 @@
 #ifndef AppVersion
-  #define AppVersion "1.1.1"
+  #define AppVersion "1.1.2"
 #endif
 #ifndef Arch
   #define Arch "x64"
@@ -49,7 +49,7 @@ ArchitecturesInstallIn64BitMode=
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 #endif
-WizardStyle=modern
+WizardStyle=modern dynamic
 WizardResizable=no
 Compression=lzma2/ultra64
 SolidCompression=yes
@@ -110,7 +110,6 @@ brazilianportuguese.UninstallExePrefix=Desinstalar
 
 [Files]
 Source: "assets\unins.ico"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\target\tools\rcedit.exe"; Flags: dontcopy
 #if UniversalMode == "1"
 Source: "{#PayloadUiExeArm64}"; DestDir: "{app}"; DestName: "{#MyUiExe}"; Check: IsArm64; Flags: ignoreversion
 Source: "{#PayloadAutoExeArm64}"; DestDir: "{app}"; DestName: "{#MyAutoExe}"; Check: IsArm64; Flags: ignoreversion
@@ -244,8 +243,7 @@ end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 var
-  OldExe, NewExe, OldDat, NewDat, RegKey, UninstName: String;
-  Rc: Integer;
+  OldExe, NewExe, OldDat, NewDat, OldMsg, NewMsg, RegKey, UninstName: String;
 begin
   if CurStep = ssInstall then
   begin
@@ -259,27 +257,28 @@ begin
     NewExe := ExpandConstant('{app}\') + UninstName + '.exe';
     OldDat := ExpandConstant('{app}\unins000.dat');
     NewDat := ExpandConstant('{app}\') + UninstName + '.dat';
+    OldMsg := ExpandConstant('{app}\unins000.msg');
+    NewMsg := ExpandConstant('{app}\') + UninstName + '.msg';
 
     if FileExists(OldExe) and FileExists(OldDat) then
     begin
       if FileExists(NewExe) then DeleteFile(NewExe);
       if FileExists(NewDat) then DeleteFile(NewDat);
+      if FileExists(NewMsg) then DeleteFile(NewMsg);
 
       if RenameFile(OldExe, NewExe) and RenameFile(OldDat, NewDat) then
       begin
         // $2 = FILE_ATTRIBUTE_HIDDEN | $4 = FILE_ATTRIBUTE_SYSTEM
         SetFileAttributes(NewDat, $2 or $4);
 
-        try
-          ExtractTemporaryFile('rcedit.exe');
-          Exec(ExpandConstant('{tmp}\rcedit.exe'), '"' + NewExe + '" --set-icon "' + ExpandConstant('{app}\unins.ico') + '"', '', SW_HIDE, ewWaitUntilTerminated, Rc);
-        except
+        if FileExists(OldMsg) and RenameFile(OldMsg, NewMsg) then
+        begin
+          SetFileAttributes(NewMsg, $2 or $4);
         end;
 
         RegKey := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#MyAppGuid}_is1';
         RegWriteStringValue(HKA, RegKey, 'UninstallString', '"' + NewExe + '"');
         RegWriteStringValue(HKA, RegKey, 'QuietUninstallString', '"' + NewExe + '" /SILENT');
-        RegWriteStringValue(HKA, RegKey, 'DisplayIcon', NewExe);
       end;
     end;
   end;
