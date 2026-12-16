@@ -66,6 +66,61 @@ fn search_online_submenu(lang: &str, enabled: bool) -> MenuItem {
     .enabled(enabled)
 }
 
+fn build_msi_submenu(enabled: bool, lang: &str) -> MenuItem {
+    MenuItem::submenu(
+        "msi_sub",
+        tr_key(lang, "ctx.app.msi_sub"),
+        [
+            opt_icon_item("msi_i", tr_key(lang, "ctx.app.msi_i"), "\u{E896}", enabled),
+            opt_icon_item("msi_x", tr_key(lang, "ctx.app.msi_x"), "\u{E74D}", enabled),
+            opt_icon_item("msi_q", tr_key(lang, "ctx.app.msi_q"), "\u{E945}", enabled),
+        ],
+    )
+    .enabled(enabled)
+}
+
+fn collect_ownership_dirs(apps: &[&AppEntry]) -> Vec<String> {
+    let mut dirs = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for app in apps {
+        if let Some(loc) = app.install_location.as_deref() {
+            let s = loc.to_string_lossy().trim_end_matches(['\\', '/']).to_string();
+            if !s.is_empty() && seen.insert(s.to_ascii_lowercase()) {
+                dirs.push(s);
+            }
+        }
+        let uninst_dir = app
+            .uninstaller_location
+            .as_deref()
+            .or_else(|| app.uninstaller_full_filename.as_deref().and_then(std::path::Path::parent));
+        if let Some(udir) = uninst_dir
+            && !bcu_core::win32::is_system_directory(udir)
+        {
+            let s = udir.to_string_lossy().trim_end_matches(['\\', '/']).to_string();
+            if s.len() > 3 && seen.insert(s.to_ascii_lowercase()) {
+                dirs.push(s);
+            }
+        }
+    }
+    dirs
+}
+
+fn build_take_ownership_submenu(ownership_dirs: &[String], lang: &str) -> MenuItem {
+    let items: Vec<MenuItem> = ownership_dirs
+        .iter()
+        .map(|dir| {
+            MenuItem::item_with_icon(
+                format!("take_ownership::{dir}"),
+                dir.as_str(),
+                Icon::font("\u{E8B7}"),
+            )
+        })
+        .collect();
+    let enabled = !items.is_empty();
+    MenuItem::submenu("take_ownership_sub", tr_key(lang, "menu.tools.take_ownership"), items)
+        .enabled(enabled)
+}
+
 pub fn build_menu_bar(app: &BulkUninstallerApp, context: &mut ViewContext<BulkUninstallerApp>) -> View {
     let lang = app.lang();
     let has_sel = !app.selected_ids.is_empty() || app.primary_selected_id.is_some();
@@ -227,19 +282,16 @@ pub fn build_menu_bar(app: &BulkUninstallerApp, context: &mut ViewContext<BulkUn
         ),
     ]);
 
+    let ownership_dirs = collect_ownership_dirs(&sel_apps);
     let adv_ops_menu = make_menu(vec![
         opt_icon_item("manual", tr_key(lang, "ctx.app.manual_uninstall"), "\u{EA99}", has_sel),
+        build_msi_submenu(one_sel && has_guid, lang),
         opt_icon_item("force_uninstall", tr_key(lang, "menu.tools.force_delete"), "\u{E74D}", has_sel),
         MenuItem::separator("a_sep1"),
         opt_icon_item("open_regedit", tr_key(lang, "ctx.app.open_regedit"), "\u{E8D7}", one_sel && has_reg),
         opt_icon_item("rename_key", tr_key(lang, "menu.tools.rename_reg"), "\u{E8AC}", one_sel && has_reg),
         opt_icon_item("delete_reg", tr_key(lang, "ctx.app.delete_reg"), "\u{E74D}", has_sel && has_reg),
-        opt_icon_item(
-            "take_ownership",
-            tr_key(lang, "menu.tools.take_ownership"),
-            "\u{E72E}",
-            one_sel && (has_install || has_uninst),
-        ),
+        build_take_ownership_submenu(&ownership_dirs, lang),
         MenuItem::separator("a_sep2"),
         opt_icon_item("bcul_include", tr_key(lang, "menu.edit.include"), "\u{E710}", has_sel),
         opt_icon_item("bcul_exclude", tr_key(lang, "menu.edit.exclude"), "\u{E711}", has_sel),
@@ -533,17 +585,7 @@ fn build_context_menu_items(meta: &ContextSelMeta, advanced_mode: bool, lang: &s
         .collect();
     let has_run = !run_items.is_empty();
 
-    let msi_enabled = meta.one_sel && meta.has_guid;
-    let msi_sub = MenuItem::submenu(
-        "msi_sub",
-        tr_key(lang, "ctx.app.msi_sub"),
-        [
-            opt_icon_item("msi_i", tr_key(lang, "ctx.app.msi_i"), "\u{E896}", msi_enabled),
-            opt_icon_item("msi_x", tr_key(lang, "ctx.app.msi_x"), "\u{E74D}", msi_enabled),
-            opt_icon_item("msi_q", tr_key(lang, "ctx.app.msi_q"), "\u{E945}", msi_enabled),
-        ],
-    )
-    .enabled(msi_enabled);
+    let msi_sub = build_msi_submenu(meta.one_sel && meta.has_guid, lang);
 
     let mut items = vec![
         opt_icon_item(

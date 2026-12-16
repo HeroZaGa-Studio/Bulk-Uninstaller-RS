@@ -3979,7 +3979,13 @@ impl BulkUninstallerApp {
                         );
                     }
             }
-            _ => {}
+            _ => {
+                if let Some(raw_path) = action.strip_prefix("take_ownership::") {
+                    match win32::take_ownership(std::path::Path::new(raw_path)) {
+                        Ok(msg) | Err(msg) => self.status_note = msg,
+                    }
+                }
+            }
         }
     }
 }
