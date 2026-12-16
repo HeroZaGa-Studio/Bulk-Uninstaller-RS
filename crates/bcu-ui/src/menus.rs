@@ -564,6 +564,12 @@ fn build_context_menu_items(meta: &ContextSelMeta, advanced_mode: bool, lang: &s
             "\u{EA99}",
             meta.can_manual || meta.has_sel,
         ),
+        opt_icon_item(
+            "force_uninstall",
+            tr_key(lang, "menu.tools.force_delete"),
+            "\u{E74D}",
+            meta.has_sel,
+        ),
         msi_sub,
     ];
     if advanced_mode {
