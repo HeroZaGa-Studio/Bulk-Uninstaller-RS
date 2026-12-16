@@ -1,5 +1,5 @@
 #ifndef AppVersion
-  #define AppVersion "1.2.0"
+  #define AppVersion "1.2.1"
 #endif
 #ifndef Arch
   #define Arch "x64"
@@ -54,14 +54,20 @@ WizardResizable=no
 #ifdef WizardImage
   #if WizardImage != ""
 WizardImageFile={#WizardImage}
+WizardImageFileDynamicDark={#WizardImage}
 WizardSmallImageFile={#WizardImage}
+WizardSmallImageFileDynamicDark={#WizardImage}
   #else
 WizardImageFile=..\assets\icons\app\app.png
+WizardImageFileDynamicDark=..\assets\icons\app\app.png
 WizardSmallImageFile=..\assets\icons\app\app.png
+WizardSmallImageFileDynamicDark=..\assets\icons\app\app.png
   #endif
 #else
 WizardImageFile=..\assets\icons\app\app.png
+WizardImageFileDynamicDark=..\assets\icons\app\app.png
 WizardSmallImageFile=..\assets\icons\app\app.png
+WizardSmallImageFileDynamicDark=..\assets\icons\app\app.png
 #endif
 Compression=lzma2/ultra64
 SolidCompression=yes
