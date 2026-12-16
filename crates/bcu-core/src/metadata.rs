@@ -69,8 +69,8 @@ pub fn extract_command_executable(raw: &str) -> Option<(PathBuf, i32)> {
     if trimmed.is_empty() {
         return None;
     }
-    if let Some(rest) = trimmed.strip_prefix('"') {
-        if let Some(end) = rest.find('"') {
+    if let Some(rest) = trimmed.strip_prefix('"')
+        && let Some(end) = rest.find('"') {
             let path_part = rest[..end].trim();
             let after = rest[end + 1..].trim();
             let icon_idx = after
@@ -81,17 +81,15 @@ pub fn extract_command_executable(raw: &str) -> Option<(PathBuf, i32)> {
                 return Some((PathBuf::from(path_part), icon_idx));
             }
         }
-    }
 
     // Handle comma-separated DisplayIcon (`path.exe,0` or `path.ico,-1`)
-    if let Some((left, right)) = trimmed.rsplit_once(',') {
-        if let Ok(idx) = right.trim().parse::<i32>() {
+    if let Some((left, right)) = trimmed.rsplit_once(',')
+        && let Ok(idx) = right.trim().parse::<i32>() {
             let p = left.trim().trim_matches('"');
             if !p.is_empty() {
                 return Some((PathBuf::from(p), idx));
             }
         }
-    }
 
     // Check if the whole string is directly an existing path (unquoted path with spaces)
     let direct = PathBuf::from(trimmed);
@@ -200,13 +198,11 @@ pub fn search_sorted_executables(install_dir: &Path, display_name_trimmed: &str)
             {
                 exes.push(p);
             }
-        } else if p.is_dir() {
-            if let Some(name) = p.file_name().and_then(|n| n.to_str()) {
-                if !is_iso_lang_dir(name) && is_binary_subdir(name) {
+        } else if p.is_dir()
+            && let Some(name) = p.file_name().and_then(|n| n.to_str())
+                && !is_iso_lang_dir(name) && is_binary_subdir(name) {
                     subdirs.push(p);
                 }
-            }
-        }
     }
 
     for sub in subdirs.into_iter().take(6) {
@@ -253,28 +249,25 @@ fn is_inno_setup_exe(path: &Path) -> bool {
         return false;
     };
     let lc = stem.to_ascii_lowercase();
-    if let Some(rest) = lc.strip_prefix("unins") {
-        if rest.len() >= 3 && rest[..3].bytes().all(|b| b.is_ascii_digit()) {
+    if let Some(rest) = lc.strip_prefix("unins")
+        && rest.len() >= 3 && rest[..3].bytes().all(|b| b.is_ascii_digit()) {
             let dat = path.with_extension("dat");
             return dat.is_file();
         }
-    }
     false
 }
 
 /// Preliminary enrichment run before portable directory scanning (`InstallLocation` & `UninstallerFullFilename`).
 pub fn enrich_preliminary(entries: &mut [AppEntry]) {
     entries.par_iter_mut().for_each(|entry| {
-        if entry.uninstaller_full_filename.is_none() {
-            if let Some(cmd) = entry.uninstall_string.as_deref() {
-                if let Some((exe, _)) = extract_command_executable(cmd) {
+        if entry.uninstaller_full_filename.is_none()
+            && let Some(cmd) = entry.uninstall_string.as_deref()
+                && let Some((exe, _)) = extract_command_executable(cmd) {
                     if entry.uninstaller_location.is_none() {
                         entry.uninstaller_location = exe.parent().map(Path::to_path_buf);
                     }
                     entry.uninstaller_full_filename = Some(exe);
                 }
-            }
-        }
 
         // Detect UninstallerType refinements
         if entry.uninstaller_kind == UninstallerType::Unknown {
@@ -293,17 +286,15 @@ pub fn enrich_preliminary(entries: &mut [AppEntry]) {
                     entry.uninstaller_kind = UninstallerType::PowerShell;
                 }
             }
-            if entry.uninstaller_kind == UninstallerType::Unknown {
-                if let Some(exe) = entry.uninstaller_full_filename.as_deref() {
-                    if exe.is_file() {
+            if entry.uninstaller_kind == UninstallerType::Unknown
+                && let Some(exe) = entry.uninstaller_full_filename.as_deref()
+                    && exe.is_file() {
                         if is_inno_setup_exe(exe) {
                             entry.uninstaller_kind = UninstallerType::InnoSetup;
                         } else if contains_nsis_signature(exe) {
                             entry.uninstaller_kind = UninstallerType::Nsis;
                         }
                     }
-                }
-            }
         }
 
         // InstallLocationGenerator for Inno/NSIS when InstallLocation is empty
@@ -312,21 +303,17 @@ pub fn enrich_preliminary(entries: &mut [AppEntry]) {
                 entry.uninstaller_kind,
                 UninstallerType::InnoSetup | UninstallerType::Nsis
             )
-        {
-            if let Some(loc) = entry.uninstaller_location.as_ref() {
-                if is_valid_install_location(loc) {
+            && let Some(loc) = entry.uninstaller_location.as_ref()
+                && is_valid_install_location(loc) {
                     entry.install_location = Some(loc.clone());
                 }
-            }
-        }
 
         // Search executables inside InstallLocation if not already populated
-        if entry.sorted_executables.is_empty() {
-            if let Some(loc) = entry.install_location.as_deref() {
+        if entry.sorted_executables.is_empty()
+            && let Some(loc) = entry.install_location.as_deref() {
                 let trimmed = entry.display_name_trimmed();
                 entry.sorted_executables = search_sorted_executables(loc, &trimmed);
             }
-        }
 
         // Fallback uninstaller search in sorted executables
         if entry.uninstall_string.is_none() && !entry.sorted_executables.is_empty() {
@@ -386,15 +373,12 @@ fn collect_installed_web_browser_exes() -> HashSet<String> {
             let root = r"SOFTWARE\Clients\StartMenuInternet";
             for browser in enum_reg_subkeys(hive, root, view) {
                 let cmd_key = format!(r"{root}\{browser}\shell\open\command");
-                if let Some(vals) = read_reg_values_map(hive, &cmd_key, view) {
-                    if let Some((_, RegValue::String(cmd))) = vals.get("") {
-                        if let Some((exe, _)) = extract_command_executable(cmd) {
-                            if let Some(fname) = exe.file_name().and_then(|n| n.to_str()) {
+                if let Some(vals) = read_reg_values_map(hive, &cmd_key, view)
+                    && let Some((_, RegValue::String(cmd))) = vals.get("")
+                        && let Some((exe, _)) = extract_command_executable(cmd)
+                            && let Some(fname) = exe.file_name().and_then(|n| n.to_str()) {
                                 exes.insert(fname.to_ascii_lowercase());
                             }
-                        }
-                    }
-                }
             }
         }
     }
@@ -458,17 +442,15 @@ pub fn enrich_final(entries: &mut [AppEntry], cfg: &DiscoveryConfig) {
     let dir_size_cache: HashMap<String, u64> = if cfg.compute_sizes {
         let mut unique_locs: HashMap<String, PathBuf> = HashMap::new();
         for entry in entries.iter() {
-            if entry.estimated_size_kb == 0 {
-                if let Some(loc) = entry.install_location.as_deref() {
-                    if is_valid_install_location(loc) {
+            if entry.estimated_size_kb == 0
+                && let Some(loc) = entry.install_location.as_deref()
+                    && is_valid_install_location(loc) {
                         let key = loc
                             .to_string_lossy()
                             .trim_end_matches(['\\', '/'])
                             .to_ascii_lowercase();
                         unique_locs.entry(key).or_insert_with(|| loc.to_path_buf());
                     }
-                }
-            }
         }
         unique_locs
             .into_par_iter()
@@ -480,12 +462,11 @@ pub fn enrich_final(entries: &mut [AppEntry], cfg: &DiscoveryConfig) {
 
     entries.par_iter_mut().for_each(|entry| {
         // 0. Ensure sorted_executables is populated for non-registry sources (Store, Steam, Scoop, Choco, etc.)
-        if entry.sorted_executables.is_empty() {
-            if let Some(loc) = entry.install_location.as_deref() {
+        if entry.sorted_executables.is_empty()
+            && let Some(loc) = entry.install_location.as_deref() {
                 let trimmed = entry.display_name_trimmed();
                 entry.sorted_executables = search_sorted_executables(loc, &trimmed);
             }
-        }
 
         // 1. Quiet command synthesis (matches BCU's quiet generators)
         if cfg.quiet_automatization {
@@ -511,8 +492,8 @@ pub fn enrich_final(entries: &mut [AppEntry], cfg: &DiscoveryConfig) {
                     }
                 }
                 UninstallerType::Nsis => {
-                    if entry.quiet_uninstall_string.is_none() {
-                        if let Some(cmd) = entry.uninstall_string.as_deref() {
+                    if entry.quiet_uninstall_string.is_none()
+                        && let Some(cmd) = entry.uninstall_string.as_deref() {
                             let kill_flag = if cfg.quiet_automatization_kill_stuck {
                                 "/K "
                             } else {
@@ -521,17 +502,15 @@ pub fn enrich_final(entries: &mut [AppEntry], cfg: &DiscoveryConfig) {
                             entry.quiet_uninstall_string =
                                 Some(format!("\"bcu-automatizer.exe\" Nsis {kill_flag}{cmd}"));
                         }
-                    }
                 }
                 _ => {}
             }
             // MS Edge beta override
-            if let Some(cmd) = entry.uninstall_string.as_deref() {
-                if cmd.contains("--msedge-beta") && cmd.contains("--uninstall") {
+            if let Some(cmd) = entry.uninstall_string.as_deref()
+                && cmd.contains("--msedge-beta") && cmd.contains("--uninstall") {
                     entry.quiet_uninstall_string =
                         Some(cmd.replace("--uninstall", "--force-uninstall"));
                 }
-            }
         }
 
         // 2. Clean display_version commas/spaces (BCU VersionCleaner / CleanupDisplayVersion)
@@ -546,17 +525,14 @@ pub fn enrich_final(entries: &mut [AppEntry], cfg: &DiscoveryConfig) {
         }
 
         // 3. MachineType (PE header e_lfanew)
-        if entry.is_64_bit == MachineType::Unknown {
-            if let Some(primary) = entry
+        if entry.is_64_bit == MachineType::Unknown
+            && let Some(primary) = entry
                 .sorted_executables
                 .first()
                 .or(entry.uninstaller_full_filename.as_ref())
-            {
-                if primary.is_file() {
+                && primary.is_file() {
                     entry.is_64_bit = read_pe_machine_type(primary);
                 }
-            }
-        }
 
         // 4. ExecutableAttributeExtractor (FileVersionInfo)
         // StoreApp manifests expose Appx bundle versions (e.g. 1000.29680.1000.0), whereas BCU's
@@ -567,16 +543,15 @@ pub fn enrich_final(entries: &mut [AppEntry], cfg: &DiscoveryConfig) {
             || entry.display_version.trim().is_empty()
             || entry.comment.is_none()
             || (entry.raw_display_name.is_none() && entry.display_name.trim().is_empty());
-        if needs_vi {
-            if let Some(primary) = entry.sorted_executables.first() {
-                if let Some(vi) = get_file_version_info(primary) {
-                    if entry.publisher.trim().is_empty() {
-                        if let Some(c) = vi.company_name {
+        if needs_vi
+            && let Some(primary) = entry.sorted_executables.first()
+                && let Some(vi) = get_file_version_info(primary) {
+                    if entry.publisher.trim().is_empty()
+                        && let Some(c) = vi.company_name {
                             entry.publisher = c;
                         }
-                    }
-                    if is_store_app || entry.display_version.trim().is_empty() {
-                        if let Some(raw_v) = vi.product_version.or(vi.file_version) {
+                    if (is_store_app || entry.display_version.trim().is_empty())
+                        && let Some(raw_v) = vi.product_version.or(vi.file_version) {
                             let clean_v = raw_v
                                 .split(" (")
                                 .next()
@@ -586,18 +561,14 @@ pub fn enrich_final(entries: &mut [AppEntry], cfg: &DiscoveryConfig) {
                                 entry.display_version = clean_v.to_string();
                             }
                         }
-                    }
                     if entry.comment.is_none() {
                         entry.comment = vi.comments;
                     }
-                    if entry.raw_display_name.is_none() && entry.display_name.trim().is_empty() {
-                        if let Some(name) = vi.product_name.or(vi.file_description) {
+                    if entry.raw_display_name.is_none() && entry.display_name.trim().is_empty()
+                        && let Some(name) = vi.product_name.or(vi.file_description) {
                             entry.display_name = name;
                         }
-                    }
                 }
-            }
-        }
 
         // 5. WebBrowserMarker
         if !entry.is_web_browser {
@@ -627,9 +598,9 @@ pub fn enrich_final(entries: &mut [AppEntry], cfg: &DiscoveryConfig) {
             });
 
         // 7. Fast directory size calculation (shared per normalized InstallLocation)
-        if cfg.compute_sizes && entry.estimated_size_kb == 0 {
-            if let Some(loc) = entry.install_location.as_deref() {
-                if is_valid_install_location(loc) {
+        if cfg.compute_sizes && entry.estimated_size_kb == 0
+            && let Some(loc) = entry.install_location.as_deref()
+                && is_valid_install_location(loc) {
                     let key = loc
                         .to_string_lossy()
                         .trim_end_matches(['\\', '/'])
@@ -639,8 +610,6 @@ pub fn enrich_final(entries: &mut [AppEntry], cfg: &DiscoveryConfig) {
                         .copied()
                         .unwrap_or_else(|| fast_dir_size_kb(loc));
                 }
-            }
-        }
 
         // 8. Validity check
         entry.is_valid = entry.uninstall_possible()
@@ -660,24 +629,20 @@ pub fn enrich_final(entries: &mut [AppEntry], cfg: &DiscoveryConfig) {
 
         // 9. Icon extraction (BMP bytes)
         if cfg.extract_icons && entry.icon_bytes.is_none() {
-            if let Some(di) = entry.display_icon.as_deref() {
-                if let Some((icon_path, idx)) = extract_command_executable(di) {
-                    if icon_path.exists()
+            if let Some(di) = entry.display_icon.as_deref()
+                && let Some((icon_path, idx)) = extract_command_executable(di)
+                    && icon_path.exists()
                         && !icon_path
                             .file_name()
                             .is_some_and(|n| n.eq_ignore_ascii_case("msiexec.exe"))
                     {
                         entry.icon_bytes = extract_icon_bmp(&icon_path, idx);
                     }
-                }
-            }
-            if entry.icon_bytes.is_none() {
-                if let Some(loc) = entry.install_location.as_deref() {
-                    if let Some(ico) = probe_known_icons(loc) {
+            if entry.icon_bytes.is_none()
+                && let Some(loc) = entry.install_location.as_deref()
+                    && let Some(ico) = probe_known_icons(loc) {
                         entry.icon_bytes = extract_icon_bmp(&ico, 0);
                     }
-                }
-            }
             if entry.icon_bytes.is_none() {
                 for cand in entry
                     .sorted_executables
@@ -685,12 +650,11 @@ pub fn enrich_final(entries: &mut [AppEntry], cfg: &DiscoveryConfig) {
                     .take(2)
                     .chain(entry.uninstaller_full_filename.iter())
                 {
-                    if cand.is_file() {
-                        if let Some(bytes) = extract_icon_bmp(cand, 0) {
+                    if cand.is_file()
+                        && let Some(bytes) = extract_icon_bmp(cand, 0) {
                             entry.icon_bytes = Some(bytes);
                             break;
                         }
-                    }
                 }
             }
         }
@@ -723,21 +687,20 @@ pub fn enrich_final(entries: &mut [AppEntry], cfg: &DiscoveryConfig) {
                 .sorted_executables
                 .iter()
                 .take(2)
-                .chain(fallback_uninst.into_iter())
+                .chain(fallback_uninst)
                 .chain(p7x_cand.iter())
             {
                 if !cand.is_file() {
                     continue;
                 }
-                if cfg.cache_certificates {
-                    if let Some(cached) = cert_cache.get(cand) {
+                if cfg.cache_certificates
+                    && let Some(cached) = cert_cache.get(cand) {
                         if let Some(info) = cached.clone() {
                             found = Some(info);
                             break;
                         }
                         continue;
                     }
-                }
                 let verified = verify_authenticode(cand);
                 if cfg.cache_certificates {
                     batch_updates.push((cand.clone(), verified.clone()));
@@ -747,11 +710,10 @@ pub fn enrich_final(entries: &mut [AppEntry], cfg: &DiscoveryConfig) {
                     break;
                 }
             }
-            if !batch_updates.is_empty() {
-                if let Ok(mut guard) = new_cert_entries.lock() {
+            if !batch_updates.is_empty()
+                && let Ok(mut guard) = new_cert_entries.lock() {
                     guard.extend(batch_updates);
                 }
-            }
             match found {
                 Some(mut info) => {
                     if preserve_unverified {
@@ -775,17 +737,15 @@ pub fn enrich_final(entries: &mut [AppEntry], cfg: &DiscoveryConfig) {
         }
     });
 
-    if cfg.test_certificates && cfg.cache_certificates {
-        if let Ok(updates) = new_cert_entries.into_inner() {
-            if !updates.is_empty() {
+    if cfg.test_certificates && cfg.cache_certificates
+        && let Ok(updates) = new_cert_entries.into_inner()
+            && !updates.is_empty() {
                 let mut updated = cert_cache;
                 for (path, info) in updates {
                     updated.insert(&path, info);
                 }
                 updated.save(&cert_cache_path);
             }
-        }
-    }
 }
 
 #[cfg(test)]

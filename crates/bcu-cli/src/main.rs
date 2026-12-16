@@ -209,8 +209,8 @@ fn main() -> ExitCode {
                 _ => {
                     if verbose {
                         println!(
-                            "{:<36} {:<24} {:<10} {:<16} {}",
-                            "Display Name", "Publisher", "Size", "Kind", "Location"
+                            "{:<36} {:<24} {:<10} {:<16} Location",
+                            "Display Name", "Publisher", "Size", "Kind"
                         );
                         println!("{}", "-".repeat(110));
                         for app in &filtered {
@@ -351,8 +351,8 @@ fn main() -> ExitCode {
                 }
             } else {
                 println!(
-                    "{:<30} {:<22} {:<10} {}",
-                    "Program", "Kind", "State", "Parent App"
+                    "{:<30} {:<22} {:<10} Parent App",
+                    "Program", "Kind", "State"
                 );
                 println!("{}", "-".repeat(86));
                 for st in &startups {
@@ -478,14 +478,13 @@ fn main() -> ExitCode {
                     completed_apps.push(entry.app);
                 }
             }
-            if let Some(min_level) = junk_min_level {
-                if !completed_apps.is_empty() {
+            if let Some(min_level) = junk_min_level
+                && !completed_apps.is_empty() {
                     let startups = discover_fast_startups();
                     let target_refs: Vec<&AppEntry> = completed_apps.iter().collect();
                     let nodes = JunkManager::scan_for_apps(&target_refs, &apps, &startups);
                     report_and_maybe_clean_junk(nodes, min_level, simulate, false);
                 }
-            }
             if had_failure {
                 ExitCode::from(1)
             } else {

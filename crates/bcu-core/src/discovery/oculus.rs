@@ -29,11 +29,10 @@ fn collect_oculus_library_roots() -> Vec<PathBuf> {
     let mut libs = Vec::new();
     let mut seen = HashSet::new();
     let mut push_lib = |raw: &str| {
-        if let Some(resolved) = resolve_volume_guid_path(raw) {
-            if resolved.is_dir() && seen.insert(resolved.to_string_lossy().to_ascii_lowercase()) {
+        if let Some(resolved) = resolve_volume_guid_path(raw)
+            && resolved.is_dir() && seen.insert(resolved.to_string_lossy().to_ascii_lowercase()) {
                 libs.push(resolved);
             }
-        }
     };
 
     for view in [RegView::Key64, RegView::Key32] {
@@ -41,25 +40,23 @@ fn collect_oculus_library_roots() -> Vec<PathBuf> {
             RegHive::LocalMachine,
             r"SOFTWARE\Oculus VR, LLC\Oculus",
             view,
-        ) {
-            if let Some((_, RegValue::String(base))) = vals.get("base") {
+        )
+            && let Some((_, RegValue::String(base))) = vals.get("base") {
                 let sw = PathBuf::from(base.trim()).join("Software");
                 if sw.is_dir() {
                     push_lib(&sw.to_string_lossy());
                 }
             }
-        }
     }
 
     for sid in enum_reg_subkeys(RegHive::Users, "", RegView::Default) {
         let libs_key = format!(r"{sid}\Software\Oculus VR, LLC\Oculus\Libraries");
         for lib_guid in enum_reg_subkeys(RegHive::Users, &libs_key, RegView::Default) {
             let sub = format!(r"{libs_key}\{lib_guid}");
-            if let Some(vals) = read_reg_values_map(RegHive::Users, &sub, RegView::Default) {
-                if let Some((_, RegValue::String(p))) = vals.get("path") {
+            if let Some(vals) = read_reg_values_map(RegHive::Users, &sub, RegView::Default)
+                && let Some((_, RegValue::String(p))) = vals.get("path") {
                     push_lib(p);
                 }
-            }
         }
     }
     libs

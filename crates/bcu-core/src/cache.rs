@@ -8,13 +8,11 @@ use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 pub fn cache_dir() -> PathBuf {
-    if crate::config::AppSettings::is_portable_mode() {
-        if let Ok(exe) = std::env::current_exe() {
-            if let Some(dir) = exe.parent() {
+    if crate::config::AppSettings::is_portable_mode()
+        && let Ok(exe) = std::env::current_exe()
+            && let Some(dir) = exe.parent() {
                 return dir.to_path_buf();
             }
-        }
-    }
     if let Some(local) = std::env::var_os("LOCALAPPDATA") {
         return PathBuf::from(local).join("Bulk-Uninstaller-RS");
     }

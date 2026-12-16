@@ -47,11 +47,10 @@ pub fn is_safe_delete_root(dir: &Path) -> bool {
         "APPDATA",
         "LOCALAPPDATA",
     ] {
-        if let Ok(val) = std::env::var(env_key) {
-            if norm == val.trim_end_matches(['\\', '/']).to_ascii_lowercase() {
+        if let Ok(val) = std::env::var(env_key)
+            && norm == val.trim_end_matches(['\\', '/']).to_ascii_lowercase() {
                 return false;
             }
-        }
     }
     true
 }
@@ -202,11 +201,10 @@ pub fn find_running_processes_for_paths(paths: &[PathBuf]) -> Vec<RunningAppProc
             if !dirs.contains(&dir_s) {
                 dirs.push(dir_s);
             }
-        } else if s.ends_with(".exe") || s.ends_with(".dll") {
-            if !exact_exes.contains(&s) {
+        } else if (s.ends_with(".exe") || s.ends_with(".dll"))
+            && !exact_exes.contains(&s) {
                 exact_exes.push(s);
             }
-        }
     }
     scan_processes_matching(&dirs, &exact_exes, true)
 }

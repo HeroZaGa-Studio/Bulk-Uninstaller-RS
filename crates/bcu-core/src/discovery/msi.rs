@@ -71,13 +71,11 @@ fn query_msi_info(product_code_w: &[u16], attr: &str) -> Option<String> {
 /// system-wide `MsiEnumComponents` scan.
 pub fn enrich_msi_entries(entries: &mut [AppEntry], msi_products: &HashSet<String>) {
     entries.par_iter_mut().for_each(|entry| {
-        if entry.uninstaller_kind != UninstallerType::Msiexec {
-            if let Some(guid) = entry.bundle_provider_key.as_deref() {
-                if msi_products.contains(&guid.to_ascii_uppercase()) {
+        if entry.uninstaller_kind != UninstallerType::Msiexec
+            && let Some(guid) = entry.bundle_provider_key.as_deref()
+                && msi_products.contains(&guid.to_ascii_uppercase()) {
                     entry.uninstaller_kind = UninstallerType::Msiexec;
                 }
-            }
-        }
         if entry.uninstaller_kind != UninstallerType::Msiexec {
             return;
         }
@@ -90,45 +88,39 @@ pub fn enrich_msi_entries(entries: &mut [AppEntry], msi_products: &HashSet<Strin
             return;
         }
 
-        if entry.display_name.trim().is_empty() {
-            if let Some(name) = query_msi_info(&guid_w, "InstalledProductName")
+        if entry.display_name.trim().is_empty()
+            && let Some(name) = query_msi_info(&guid_w, "InstalledProductName")
                 .or_else(|| query_msi_info(&guid_w, "ProductName"))
             {
                 entry.display_name = name;
             }
-        }
-        if entry.display_version.trim().is_empty() {
-            if let Some(v) = query_msi_info(&guid_w, "VersionString")
+        if entry.display_version.trim().is_empty()
+            && let Some(v) = query_msi_info(&guid_w, "VersionString")
                 .or_else(|| query_msi_info(&guid_w, "Version"))
             {
                 entry.display_version = v;
             }
-        }
-        if entry.publisher.trim().is_empty() {
-            if let Some(p) = query_msi_info(&guid_w, "Publisher") {
+        if entry.publisher.trim().is_empty()
+            && let Some(p) = query_msi_info(&guid_w, "Publisher") {
                 entry.publisher = p;
             }
-        }
-        if entry.install_location.is_none() {
-            if let Some(loc) = query_msi_info(&guid_w, "InstallLocation") {
+        if entry.install_location.is_none()
+            && let Some(loc) = query_msi_info(&guid_w, "InstallLocation") {
                 let p = PathBuf::from(loc);
                 if p.is_dir() {
                     entry.install_location = Some(p);
                 }
             }
-        }
-        if entry.install_source.is_none() {
-            if let Some(src) = query_msi_info(&guid_w, "InstallSource") {
+        if entry.install_source.is_none()
+            && let Some(src) = query_msi_info(&guid_w, "InstallSource") {
                 entry.install_source = Some(PathBuf::from(src));
             }
-        }
-        if entry.uninstaller_full_filename.is_none() {
-            if let Some(local_pkg) = query_msi_info(&guid_w, "LocalPackage") {
+        if entry.uninstaller_full_filename.is_none()
+            && let Some(local_pkg) = query_msi_info(&guid_w, "LocalPackage") {
                 let p = PathBuf::from(local_pkg);
                 entry.uninstaller_location = p.parent().map(std::path::Path::to_path_buf);
                 entry.uninstaller_full_filename = Some(p);
             }
-        }
         if entry.display_icon.is_none() {
             entry.display_icon = query_msi_info(&guid_w, "ProductIcon");
         }
@@ -222,13 +214,11 @@ pub fn enrich_msi_entries(entries: &mut [AppEntry], msi_products: &HashSet<Strin
             }
         }
         for (idx, votes) in dir_votes {
-            if entries[idx].install_location.is_none() {
-                if let Some((best_dir, _)) = votes.into_values().max_by_key(|(_, c)| *c) {
-                    if best_dir.is_dir() {
+            if entries[idx].install_location.is_none()
+                && let Some((best_dir, _)) = votes.into_values().max_by_key(|(_, c)| *c)
+                    && best_dir.is_dir() {
                         entries[idx].install_location = Some(best_dir);
                     }
-                }
-            }
         }
         for (idx, exes) in exe_map {
             if entries[idx].sorted_executables.is_empty() && !exes.is_empty() {

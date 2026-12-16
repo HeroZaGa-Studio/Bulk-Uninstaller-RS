@@ -299,7 +299,6 @@ fn toolbar_btn(label: &str, glyph: &str, enabled: bool, on_click: Callback<()>) 
         )
         .on_click(on_click)
         .tooltip(label)
-        .into()
 }
 
 fn toolbar_sep(is_dark: bool) -> View {

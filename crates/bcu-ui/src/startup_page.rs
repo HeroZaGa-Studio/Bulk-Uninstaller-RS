@@ -802,8 +802,8 @@ fn render_entries_page(
                                 .tooltip(tip_tog),
                         );
                     }
-                    if entry.kind == StartupKind::WindowsService {
-                        if let Some(svc_name) = entry.service_name.as_ref() {
+                    if entry.kind == StartupKind::WindowsService
+                        && let Some(svc_name) = entry.service_name.as_ref() {
                             let sn = svc_name.clone();
                             let start = !entry.service_running;
                             let s_svc = sender.clone();
@@ -838,7 +838,6 @@ fn render_entries_page(
                                     .tooltip(tip_svc),
                             );
                         }
-                    }
                     {
                         let id_loc = entry.id.clone();
                         let s_loc = sender.clone();

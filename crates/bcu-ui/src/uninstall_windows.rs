@@ -1121,13 +1121,12 @@ impl Component for UninstallProgressWindow {
                 };
                 if self.worker_running {
                     self.control.request_force_run(&sel_id);
-                } else if let Some(pos) = self.entries_store.iter().position(|e| e.app.id == sel_id) {
-                    if !matches!(self.entries_store[pos].status, UninstallStatus::Completed) {
+                } else if let Some(pos) = self.entries_store.iter().position(|e| e.app.id == sel_id)
+                    && !matches!(self.entries_store[pos].status, UninstallStatus::Completed) {
                         self.entries_store[pos].status = UninstallStatus::Waiting;
                         self.entries_store[pos].error_message = None;
                         self.restart_remaining_queue(context);
                     }
-                }
             }
             ProgMsg::SkipSelected => {
                 if let Some(id) = self.selected_id.as_deref() {
@@ -1161,13 +1160,11 @@ impl Component for UninstallProgressWindow {
                 }
             }
             ProgMsg::OpenInstallDirSelected => {
-                if let Some(id) = self.selected_id.as_deref() {
-                    if let Some(e) = self.snapshot.entries.iter().find(|v| v.id == id) {
-                        if let Some(p) = e.install_location.as_deref().or(e.uninstaller_location.as_deref()) {
+                if let Some(id) = self.selected_id.as_deref()
+                    && let Some(e) = self.snapshot.entries.iter().find(|v| v.id == id)
+                        && let Some(p) = e.install_location.as_deref().or(e.uninstaller_location.as_deref()) {
                             win32::reveal_in_explorer(p);
                         }
-                    }
-                }
             }
             ProgMsg::OpenPropertiesSelected => {
                 if let Some(id) = self.selected_id.clone() {
@@ -1335,7 +1332,6 @@ impl Component for UninstallProgressWindow {
                     .content(content)
                     .on_click(context.message(msg))
                     .tooltip(tr_key(lang, label_key))
-                    .into()
             };
 
         let can_run = sel_entry.is_some_and(|e| {
@@ -2344,8 +2340,8 @@ impl Component for JunkReviewWindow {
                 let selected_refs: Vec<&JunkNode> =
                     self.nodes.iter().filter(|n| n.selected).collect();
                 let reg_txt = export_junk_reg_backup(&selected_refs);
-                if !reg_txt.is_empty() {
-                    if let Some(path) = win32::pick_save_file(
+                if !reg_txt.is_empty()
+                    && let Some(path) = win32::pick_save_file(
                         tr_key(self.lang, "leftovers.export_reg_title"),
                         "reg",
                         "bcu_leftovers_backup.reg",
@@ -2353,7 +2349,6 @@ impl Component for JunkReviewWindow {
                     ) {
                         let _ = std::fs::write(&path, reg_txt);
                     }
-                }
             }
             JunkWinMsg::DeleteClicked => {
                 if !self.nodes.iter().any(|n| n.selected) {

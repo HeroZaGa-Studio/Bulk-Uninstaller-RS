@@ -590,20 +590,18 @@ impl MigrationState {
                 }
             }
             MigrationMsg::ToggleManifestAppSelected(idx) => {
-                if let Some(m) = &mut self.loaded_manifest {
-                    if let Some(entry) = m.apps.get_mut(idx) {
+                if let Some(m) = &mut self.loaded_manifest
+                    && let Some(entry) = m.apps.get_mut(idx) {
                         entry.selected = !entry.selected;
                         self.refresh_restore_snapshot();
                     }
-                }
             }
             MigrationMsg::ToggleManifestRespectPath(idx) => {
-                if let Some(m) = &mut self.loaded_manifest {
-                    if let Some(entry) = m.apps.get_mut(idx) {
+                if let Some(m) = &mut self.loaded_manifest
+                    && let Some(entry) = m.apps.get_mut(idx) {
                         entry.respect_original_path = !entry.respect_original_path;
                         self.refresh_restore_snapshot();
                     }
-                }
             }
             MigrationMsg::RemapFromChanged(s) => self.remap_from = s,
             MigrationMsg::RemapToChanged(s) => self.remap_to = s,
@@ -727,11 +725,10 @@ impl MigrationState {
             }
             if let Some(img) = icon_cache.get(&bcu_app.id) {
                 seeded_icons.insert(bcu_app.id.clone(), img.clone());
-                if let Some(reg_key) = bcu_app.registry_key_name.as_deref() {
-                    if !reg_key.trim().is_empty() {
+                if let Some(reg_key) = bcu_app.registry_key_name.as_deref()
+                    && !reg_key.trim().is_empty() {
                         seeded_icons.insert(reg_key.to_string(), img.clone());
                     }
-                }
             }
         }
         let known_ids: HashSet<String> = seeded_icons.keys().cloned().collect();
@@ -879,8 +876,7 @@ fn resolve_launch_exe(entry: &InstalledApp, bcu_apps: &[bcu_core::AppEntry]) -> 
         .display_icon
         .as_deref()
         .and_then(bcu_core::metadata::extract_command_executable)
-    {
-        if p.is_file()
+        && p.is_file()
             && p.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe"))
             && !p
                 .file_name()
@@ -889,14 +885,12 @@ fn resolve_launch_exe(entry: &InstalledApp, bcu_apps: &[bcu_core::AppEntry]) -> 
         {
             return Some(p);
         }
-    }
     let norm = norm_alnum(&bcu_core::model::strip_version_from_name(&entry.display_name));
-    if norm.len() >= 2 {
-        if let Some(found) = bcu_apps
+    if norm.len() >= 2
+        && let Some(found) = bcu_apps
             .iter()
             .find(|a| norm_alnum(&a.display_name_trimmed()) == norm)
-        {
-            if let Some(p) = found.sorted_executables.iter().find(|p| {
+            && let Some(p) = found.sorted_executables.iter().find(|p| {
                 p.is_file()
                     && !p
                         .file_name()
@@ -905,8 +899,6 @@ fn resolve_launch_exe(entry: &InstalledApp, bcu_apps: &[bcu_core::AppEntry]) -> 
             }) {
                 return Some(p.clone());
             }
-        }
-    }
     entry
         .install_location
         .as_deref()
@@ -928,18 +920,14 @@ fn extract_migration_icon_bytes(
                 .display_icon
                 .as_deref()
                 .and_then(bcu_core::metadata::extract_command_executable)
-            {
-                if p.is_file() {
+                && p.is_file() {
                     png = bcu_core::win32::extract_icon_bmp(&p, idx);
                 }
-            }
-            if png.is_none() {
-                if let Some(dir) = app.install_location.as_deref() {
-                    if let Some(exe) = find_primary_exe_in_dir(dir, &app.display_name) {
+            if png.is_none()
+                && let Some(dir) = app.install_location.as_deref()
+                    && let Some(exe) = find_primary_exe_in_dir(dir, &app.display_name) {
                         png = bcu_core::win32::extract_icon_bmp(&exe, 0);
                     }
-                }
-            }
             png.map(|bytes| (app.id.clone(), bytes))
         })
         .collect()
@@ -980,15 +968,13 @@ pub fn open_migration_location(
     if let Some(found) = bcu_apps
         .iter()
         .find(|a| norm_alnum(&a.display_name_trimmed()) == norm)
-    {
-        if let Some(loc) = found
+        && let Some(loc) = found
             .install_location
             .as_deref()
             .or(found.uninstaller_location.as_deref())
         {
             bcu_core::win32::open_url_or_path(&loc.to_string_lossy());
         }
-    }
 }
 
 pub fn open_restore_location(
@@ -1017,11 +1003,9 @@ pub fn open_restore_location(
     if let Some(found) = bcu_apps
         .iter()
         .find(|a| norm_alnum(&a.display_name_trimmed()) == norm)
-    {
-        if let Some(loc) = found.install_location.as_deref() {
+        && let Some(loc) = found.install_location.as_deref() {
             bcu_core::win32::open_url_or_path(&loc.to_string_lossy());
         }
-    }
 }
 
 fn norm_alnum(s: &str) -> String {
@@ -1045,17 +1029,15 @@ fn lookup_cached_icon(
         return Some(img.clone());
     }
     let norm = norm_alnum(display_name);
-    if norm.len() >= 2 {
-        if let Some(img) = by_name.get(&norm) {
+    if norm.len() >= 2
+        && let Some(img) = by_name.get(&norm) {
             return Some(img.clone());
         }
-    }
     let stripped = norm_alnum(&bcu_core::model::strip_version_from_name(display_name));
-    if stripped.len() >= 2 {
-        if let Some(img) = by_name.get(&stripped) {
+    if stripped.len() >= 2
+        && let Some(img) = by_name.get(&stripped) {
             return Some(img.clone());
         }
-    }
     None
 }
 
@@ -1130,24 +1112,6 @@ fn strategy_sort_key(method: &InstallMethod) -> (u8, String) {
             (1, installer_path.to_ascii_lowercase())
         }
         InstallMethod::Manual => (2, String::new()),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_migration_sort_helpers() {
-        assert_eq!(
-            compare_version_str("1.10.0", "1.2.0"),
-            std::cmp::Ordering::Greater
-        );
-        assert!(
-            strategy_sort_key(&InstallMethod::WinGet {
-                package_id: "7zip.7zip".into()
-            }) < strategy_sort_key(&InstallMethod::Manual)
-        );
     }
 }
 
@@ -1907,4 +1871,22 @@ fn build_restore_subpage(
             Border::new().grid_row(2).content(body),
         ))
         .into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_migration_sort_helpers() {
+        assert_eq!(
+            compare_version_str("1.10.0", "1.2.0"),
+            std::cmp::Ordering::Greater
+        );
+        assert!(
+            strategy_sort_key(&InstallMethod::WinGet {
+                package_id: "7zip.7zip".into()
+            }) < strategy_sort_key(&InstallMethod::Manual)
+        );
+    }
 }

@@ -69,31 +69,23 @@ pub fn resolve_effective_language_code(configured: &str) -> &'static str {
 pub fn tr_key<'a>(lang: &str, key: &'a str) -> &'a str {
     let map = locale_map();
     let eff = resolve_effective_language_code(lang);
-    if let Some(table) = map.get(eff) {
-        if let Some(val) = table.get(key) {
-            if !val.is_empty() {
+    if let Some(table) = map.get(eff)
+        && let Some(val) = table.get(key)
+            && !val.is_empty() {
                 return val.as_str();
             }
-        }
-    }
-    if let Some((base, _)) = eff.split_once('-') {
-        if let Some(table) = map.get(base) {
-            if let Some(val) = table.get(key) {
-                if !val.is_empty() {
+    if let Some((base, _)) = eff.split_once('-')
+        && let Some(table) = map.get(base)
+            && let Some(val) = table.get(key)
+                && !val.is_empty() {
                     return val.as_str();
                 }
-            }
-        }
-    }
-    if eff != "en" {
-        if let Some(en_table) = map.get("en") {
-            if let Some(val) = en_table.get(key) {
-                if !val.is_empty() {
+    if eff != "en"
+        && let Some(en_table) = map.get("en")
+            && let Some(val) = en_table.get(key)
+                && !val.is_empty() {
                     return val.as_str();
                 }
-            }
-        }
-    }
     key
 }
 

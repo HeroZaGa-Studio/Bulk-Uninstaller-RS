@@ -125,15 +125,14 @@ fn resolve_command_path(raw: &str, windir: &str) -> Option<PathBuf> {
             "APPDATA",
         ] {
             let needle = format!("%{env_key}%");
-            if let Ok(val) = std::env::var(env_key) {
-                if s.to_ascii_lowercase().contains(&needle.to_ascii_lowercase()) {
+            if let Ok(val) = std::env::var(env_key)
+                && s.to_ascii_lowercase().contains(&needle.to_ascii_lowercase()) {
                     // Case-insensitive env var expansion
                     let lower = s.to_ascii_lowercase();
                     if let Some(pos) = lower.find(&needle.to_ascii_lowercase()) {
                         s = format!("{}{}{}", &s[..pos], val, &s[pos + needle.len()..]);
                     }
                 }
-            }
         }
         s
     };
@@ -804,31 +803,27 @@ pub fn assign_startup_entries(apps: &mut [AppEntry], startups: &mut [StartupEntr
                 && !st.program_name_trimmed.is_empty()
                 && st.program_name_trimmed.eq_ignore_ascii_case(&app_name_t);
 
-            if !matched {
-                if let Some(cmd_p) = st.command_file_path.as_ref() {
+            if !matched
+                && let Some(cmd_p) = st.command_file_path.as_ref() {
                     let cmd_lc = cmd_p.to_string_lossy().to_ascii_lowercase();
-                    if let Some(il) = inst_lc.as_ref() {
-                        if path_within_dir(&cmd_lc, il)
+                    if let Some(il) = inst_lc.as_ref()
+                        && path_within_dir(&cmd_lc, il)
                             && !valid_inst_locs
                                 .iter()
                                 .any(|other| path_within_dir(&cmd_lc, other) && other.len() > il.len())
                         {
                             matched = true;
                         }
-                    }
-                    if !matched {
-                        if let Some(ul) = unin_lc.as_ref() {
-                            if path_within_dir(&cmd_lc, ul)
+                    if !matched
+                        && let Some(ul) = unin_lc.as_ref()
+                            && path_within_dir(&cmd_lc, ul)
                                 && !valid_unin_locs
                                     .iter()
                                     .any(|other| path_within_dir(&cmd_lc, other) && other.len() > ul.len())
                             {
                                 matched = true;
                             }
-                        }
-                    }
                 }
-            }
 
             if matched {
                 app.has_startups = true;
@@ -1017,8 +1012,8 @@ pub fn delete_startup_entry(
     if entry.is_protected {
         return Err("Refusing to delete a protected Windows core entry".to_string());
     }
-    if let (Some(reg_path), Some(bdir)) = (entry.registry_path.as_deref(), backup_dir) {
-        if let Some((hive, sub)) = parse_reg_path(reg_path) {
+    if let (Some(reg_path), Some(bdir)) = (entry.registry_path.as_deref(), backup_dir)
+        && let Some((hive, sub)) = parse_reg_path(reg_path) {
             let mut reg_txt = String::new();
             export_reg_key_v5(hive, &sub, 1, &mut reg_txt);
             if !reg_txt.is_empty() {
@@ -1031,7 +1026,6 @@ pub fn delete_startup_entry(
                 let _ = std::fs::write(bdir.join(format!("startup_{safe_name}.reg")), reg_txt);
             }
         }
-    }
 
     match entry.kind {
         StartupKind::RunRegistry | StartupKind::RunOnceRegistry => {
@@ -1233,8 +1227,8 @@ pub fn backup_startup_entry(entry: &StartupEntryItem, backup_dir: &Path) -> Resu
         .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
         .collect();
 
-    if let Some(rp) = entry.registry_path.as_deref() {
-        if let Some((hive, sub)) = parse_reg_path(rp) {
+    if let Some(rp) = entry.registry_path.as_deref()
+        && let Some((hive, sub)) = parse_reg_path(rp) {
             let mut reg_txt = String::new();
             export_reg_key_v5(hive, &sub, 2, &mut reg_txt);
             if !reg_txt.is_empty() {
@@ -1244,7 +1238,6 @@ pub fn backup_startup_entry(entry: &StartupEntryItem, backup_dir: &Path) -> Resu
                 return Ok(out_path);
             }
         }
-    }
     if let Some(lnk) = entry.shortcut_path.as_ref().filter(|p| p.is_file()) {
         let fname = lnk
             .file_name()
@@ -1259,14 +1252,13 @@ pub fn backup_startup_entry(entry: &StartupEntryItem, backup_dir: &Path) -> Resu
             .args(["/Query", "/XML", "/TN", task_name])
             .creation_flags(CREATE_NO_WINDOW)
             .output();
-        if let Ok(o) = out {
-            if o.status.success() && !o.stdout.is_empty() {
+        if let Ok(o) = out
+            && o.status.success() && !o.stdout.is_empty() {
                 let out_path = backup_dir.join(format!("task_{safe_name}.xml"));
                 std::fs::write(&out_path, o.stdout)
                     .map_err(|e| format!("Failed saving task XML: {e}"))?;
                 return Ok(out_path);
             }
-        }
     }
     let summary_path = backup_dir.join(format!("startup_{safe_name}.txt"));
     let body = format!(

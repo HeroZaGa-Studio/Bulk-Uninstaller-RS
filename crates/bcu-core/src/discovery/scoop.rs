@@ -43,8 +43,8 @@ fn find_scoop_roots() -> Vec<(PathBuf, bool)> {
         .or_else(|| std::env::var_os("USERPROFILE").map(|u| PathBuf::from(u).join(".config")))
     {
         let cfg_file = cfg_home.join("scoop").join("config.json");
-        if let Ok(text) = std::fs::read_to_string(cfg_file) {
-            if let Ok(cfg) = serde_json::from_str::<ScoopConfig>(&text) {
+        if let Ok(text) = std::fs::read_to_string(cfg_file)
+            && let Ok(cfg) = serde_json::from_str::<ScoopConfig>(&text) {
                 if let Some(r) = cfg.root_path {
                     push_root(PathBuf::from(r), false);
                 }
@@ -52,7 +52,6 @@ fn find_scoop_roots() -> Vec<(PathBuf, bool)> {
                     push_root(PathBuf::from(g), true);
                 }
             }
-        }
     }
 
     if let Some(v) = std::env::var_os("SCOOP") {

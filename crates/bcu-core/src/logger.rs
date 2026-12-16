@@ -17,10 +17,10 @@ fn local_timestamp() -> String {
     unsafe {
         let mut st: windows_sys::Win32::Foundation::SYSTEMTIME = std::mem::zeroed();
         windows_sys::Win32::System::SystemInformation::GetLocalTime(&mut st);
-        return format!(
+        format!(
             "{:04}-{:02}-{:02} {:02}:{:02}:{:02}.{:03}",
             st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond, st.wMilliseconds
-        );
+        )
     }
     #[cfg(not(windows))]
     {
@@ -72,23 +72,21 @@ fn resolve_log_path(log_filename: &str) -> Vec<PathBuf> {
         candidates.push(app_dir.join(log_filename));
     }
 
-    if prefer_appdata {
-        if let Some(dir) = exe_dir {
+    if prefer_appdata
+        && let Some(dir) = exe_dir {
             candidates.push(dir.join(log_filename));
         }
-    }
 
     candidates.push(std::env::temp_dir().join(log_filename));
     candidates
 }
 
 fn write_raw_line(line: &str) {
-    if let Some(lock) = LOG_FILE.get() {
-        if let Ok(mut f) = lock.lock() {
+    if let Some(lock) = LOG_FILE.get()
+        && let Ok(mut f) = lock.lock() {
             let _ = f.write_all(line.as_bytes());
             let _ = f.flush();
         }
-    }
 }
 
 /// Logs an informational diagnostic line (flushed immediately).

@@ -269,20 +269,18 @@ pub fn generate_confidence(
     if item_name_equals_company(app, item_name) {
         score.parts.push(rec_item_equals_company());
     }
-    if level > 0 {
-        if let Some(pp) = parent_path.and_then(|p| p.file_name()).and_then(|n| n.to_str()) {
+    if level > 0
+        && let Some(pp) = parent_path.and_then(|p| p.file_name()).and_then(|n| n.to_str()) {
             let pp_lc = pp.replace('_', " ").to_ascii_lowercase();
             let pub_lc = app.publisher_trimmed().to_ascii_lowercase();
             if !pp_lc.is_empty() && pub_lc.contains(&pp_lc) {
                 score.parts.push(rec_company_match());
             }
         }
-    }
-    if let Some(pp) = parent_path {
-        if is_known_user_folder(pp) {
+    if let Some(pp) = parent_path
+        && is_known_user_folder(pp) {
             score.parts.push(rec_directly_inside_known());
         }
-    }
     Some(score)
 }
 

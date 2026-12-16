@@ -25,7 +25,7 @@ pub enum JunkKind {
         value_name: String,
     },
     Startup {
-        entry: StartupEntryItem,
+        entry: Box<StartupEntryItem>,
     },
 }
 
@@ -105,13 +105,11 @@ pub fn export_junk_reg_backup(nodes: &[&JunkNode]) -> String {
             JunkKind::Startup { entry } => entry.registry_path.as_deref(),
             JunkKind::FileSystem { .. } => None,
         };
-        if let Some(rp) = reg_path {
-            if seen_keys.insert(rp.to_ascii_lowercase()) {
-                if let Some((hive, sub)) = parse_reg_path(rp) {
+        if let Some(rp) = reg_path
+            && seen_keys.insert(rp.to_ascii_lowercase())
+                && let Some((hive, sub)) = parse_reg_path(rp) {
                     export_reg_key_v5(hive, &sub, 4, &mut out);
                 }
-            }
-        }
     }
     out
 }
@@ -140,9 +138,9 @@ where
     let mut report = JunkCleanupReport::default();
 
     let reg_backup = export_junk_reg_backup(nodes);
-    if !reg_backup.is_empty() {
-        if let Some(bdir) = backup_dir {
-            if std::fs::create_dir_all(bdir).is_ok() {
+    if !reg_backup.is_empty()
+        && let Some(bdir) = backup_dir
+            && std::fs::create_dir_all(bdir).is_ok() {
                 let ts = std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
                     .map(|d| d.as_secs())
@@ -152,8 +150,6 @@ where
                     report.backup_reg_path = Some(out_path);
                 }
             }
-        }
-    }
 
     // BCU executes Startup removals before FileSystem & Registry deletions.
     let mut ordered: Vec<&JunkNode> = nodes.to_vec();

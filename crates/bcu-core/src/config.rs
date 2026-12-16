@@ -154,28 +154,6 @@ pub const BCU_LANGUAGES: &[(&str, &str)] = &[
     ("zh-Hant", "中文(繁體) (Chinese Traditional)"),
 ];
 
-pub fn resolve_system_ui_lang() -> UiLang {
-    let lcid = unsafe { windows_sys::Win32::Globalization::GetUserDefaultUILanguage() };
-    let primary = lcid & 0x03FF;
-    if primary == 0x0A {
-        // LANG_SPANISH
-        UiLang::Es
-    } else {
-        UiLang::En
-    }
-}
-
-pub fn resolve_effective_ui_lang(code: &str) -> UiLang {
-    let trimmed = code.trim();
-    if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("system") {
-        resolve_system_ui_lang()
-    } else if trimmed.to_ascii_lowercase().starts_with("es") {
-        UiLang::Es
-    } else {
-        UiLang::En
-    }
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SavedWindowPlacement {
     pub x: i32,
@@ -343,22 +321,16 @@ impl Default for AppSettings {
 }
 
 impl AppSettings {
-    pub fn effective_lang(&self) -> UiLang {
-        resolve_effective_ui_lang(&self.language_code)
-    }
-
     pub fn effective_lang_code(&self) -> &'static str {
         crate::i18n::resolve_effective_language_code(&self.language_code)
     }
 
     pub fn default_bcul_path() -> PathBuf {
-        if Self::is_portable_mode() {
-            if let Ok(exe) = std::env::current_exe() {
-                if let Some(dir) = exe.parent() {
+        if Self::is_portable_mode()
+            && let Ok(exe) = std::env::current_exe()
+                && let Some(dir) = exe.parent() {
                     return dir.join("Default.bcul");
                 }
-            }
-        }
         Self::settings_path()
             .parent()
             .unwrap_or_else(|| Path::new("."))
@@ -376,13 +348,11 @@ impl AppSettings {
     }
 
     pub fn settings_path() -> PathBuf {
-        if Self::is_portable_mode() {
-            if let Ok(exe) = std::env::current_exe() {
-                if let Some(dir) = exe.parent() {
+        if Self::is_portable_mode()
+            && let Ok(exe) = std::env::current_exe()
+                && let Some(dir) = exe.parent() {
                     return dir.join("BulkUninstaller.settings.json");
                 }
-            }
-        }
         let local = std::env::var_os("LOCALAPPDATA")
             .map(PathBuf::from)
             .unwrap_or_else(std::env::temp_dir);
@@ -395,11 +365,10 @@ impl AppSettings {
     }
 
     pub fn load_from(path: &Path) -> (Self, bool) {
-        if let Ok(raw) = std::fs::read_to_string(path) {
-            if let Ok(parsed) = serde_json::from_str::<Self>(&raw) {
+        if let Ok(raw) = std::fs::read_to_string(path)
+            && let Ok(parsed) = serde_json::from_str::<Self>(&raw) {
                 return (parsed, true);
             }
-        }
         (Self::default(), false)
     }
 

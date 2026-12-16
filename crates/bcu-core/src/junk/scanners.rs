@@ -110,9 +110,9 @@ fn collect_app_exe_names(app: &AppEntry) -> HashSet<String> {
         push_exe_path(u);
     }
     // Cached entries trim `sorted_executables` to 4 items; recover sibling executables from install dir.
-    if let Some(loc) = app.install_location.as_ref() {
-        if !is_system_directory(loc) && !is_known_user_folder(loc) {
-            if let Ok(rd) = std::fs::read_dir(loc) {
+    if let Some(loc) = app.install_location.as_ref()
+        && !is_system_directory(loc) && !is_known_user_folder(loc)
+            && let Ok(rd) = std::fs::read_dir(loc) {
                 for ent in rd.flatten().take(128) {
                     if ent.file_type().is_ok_and(|t| t.is_file()) {
                         let p = ent.path();
@@ -122,8 +122,6 @@ fn collect_app_exe_names(app: &AppEntry) -> HashSet<String> {
                     }
                 }
             }
-        }
-    }
     out
 }
 
@@ -158,47 +156,12 @@ fn contains_path_with_boundary(haystack_lc: &str, needle_lc: &str) -> bool {
     false
 }
 
-fn expand_env_vars_simple(input: &str) -> String {
-    let mut s = input.to_string();
-    for var in [
-        "ProgramFiles",
-        "ProgramFiles(x86)",
-        "ProgramW6432",
-        "CommonProgramFiles",
-        "CommonProgramFiles(x86)",
-        "LOCALAPPDATA",
-        "APPDATA",
-        "ProgramData",
-        "USERPROFILE",
-        "SystemRoot",
-        "WINDIR",
-    ] {
-        let pat = format!("%{var}%");
-        if s.to_ascii_lowercase().contains(&pat.to_ascii_lowercase()) {
-            if let Ok(val) = std::env::var(var) {
-                let re_lc = pat.to_ascii_lowercase();
-                let mut rebuilt = String::with_capacity(s.len());
-                let mut i = 0;
-                let s_lc = s.to_ascii_lowercase();
-                while let Some(pos) = s_lc[i..].find(&re_lc) {
-                    rebuilt.push_str(&s[i..i + pos]);
-                    rebuilt.push_str(&val);
-                    i += pos + re_lc.len();
-                }
-                rebuilt.push_str(&s[i..]);
-                s = rebuilt;
-            }
-        }
-    }
-    s
-}
-
 fn extract_clean_reg_path_lc(raw: &str) -> Option<String> {
     let trimmed = raw.trim().trim_matches('"');
     if trimmed.len() < 4 || !trimmed.contains('\\') {
         return None;
     }
-    let expanded = expand_env_vars_simple(trimmed);
+    let expanded = crate::win32::expand_env_vars(trimmed);
     let mut clean = expanded.trim().trim_matches('"').to_string();
     if let Some((before_comma, _)) = clean.rsplit_once(',') {
         let bc = before_comma.trim().trim_matches('"');
@@ -225,8 +188,8 @@ fn extract_clean_reg_path_lc(raw: &str) -> Option<String> {
 }
 
 fn path_matches_app(cand_path_lc: &str, app: &AppEntry, exe_names: &HashSet<String>) -> bool {
-    if let Some(loc) = app.install_location.as_ref() {
-        if !is_system_directory(loc) && !is_known_user_folder(loc) {
+    if let Some(loc) = app.install_location.as_ref()
+        && !is_system_directory(loc) && !is_known_user_folder(loc) {
             let loc_lc = norm_path_str(loc);
             if loc_lc.len() > 5 {
                 let tail = loc_lc.trim_start_matches("c:");
@@ -238,15 +201,12 @@ fn path_matches_app(cand_path_lc: &str, app: &AppEntry, exe_names: &HashSet<Stri
                 }
             }
         }
-    }
     if let Some(fname) = Path::new(cand_path_lc)
         .file_name()
         .and_then(|s| s.to_str())
-    {
-        if exe_names.contains(fname) {
+        && exe_names.contains(fname) {
             return true;
         }
-    }
     false
 }
 
@@ -298,16 +258,14 @@ impl PrefetchIndex {
             if let Ok(rd) = std::fs::read_dir(pf_dir) {
                 for ent in rd.flatten() {
                     let p = ent.path();
-                    if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("pf")) {
-                        if let Some(fname) = p.file_name().and_then(|s| s.to_str()) {
-                            if let Some((exe_part, _hash)) = fname.rsplit_once('-') {
+                    if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("pf"))
+                        && let Some(fname) = p.file_name().and_then(|s| s.to_str())
+                            && let Some((exe_part, _hash)) = fname.rsplit_once('-') {
                                 by_exe_lc
                                     .entry(exe_part.to_ascii_lowercase())
                                     .or_default()
                                     .push(p);
                             }
-                        }
-                    }
                 }
             }
         }
@@ -353,8 +311,7 @@ fn collect_all_shortcuts() -> Vec<ShortcutEntry> {
                     stack.push(p);
                 } else if ft.is_file()
                     && p.extension().is_some_and(|e| e.eq_ignore_ascii_case("lnk"))
-                {
-                    if let Some(t) = resolve_lnk_target(&p) {
+                    && let Some(t) = resolve_lnk_target(&p) {
                         out.push(ShortcutEntry {
                             lnk_path: p,
                             target_lc: norm_path_str(&t),
@@ -365,7 +322,6 @@ fn collect_all_shortcuts() -> Vec<ShortcutEntry> {
                                 .to_ascii_lowercase(),
                         });
                     }
-                }
             }
         }
     }
@@ -555,14 +511,14 @@ impl JunkManager {
                 let (pf_sc, sw_com_reg) = rayon::join(
                     || {
                         let (pf, sc) = rayon::join(
-                            || PrefetchIndex::build(),
-                            || collect_all_shortcuts(),
+                            PrefetchIndex::build,
+                            collect_all_shortcuts,
                         );
                         (pf, sc)
                     },
                     || {
                         let (sw, com_reg) = rayon::join(
-                            || SoftwareRegIndex::build(),
+                            SoftwareRegIndex::build,
                             || {
                                 let need_com_scan = targets.iter().any(|app| {
                                     app.uninstaller_kind != UninstallerType::StoreApp
@@ -624,8 +580,8 @@ impl JunkManager {
                     };
 
                 // 1. InstallLocationScanner
-                if let Some(loc) = app.install_location.as_ref() {
-                    if loc.is_dir() && !is_known_user_folder(loc) && !is_system_directory(loc) {
+                if let Some(loc) = app.install_location.as_ref()
+                    && loc.is_dir() && !is_known_user_folder(loc) && !is_system_directory(loc) {
                         let mut conf = ConfidenceScore::default();
                         conf.parts.push(rec_explicit_connection());
                         conf.parts.push(rec_product_perfect_match());
@@ -651,7 +607,6 @@ impl JunkManager {
                             },
                         );
                     }
-                }
 
                 // 2. UninstallerLocationScanner
                 if let Some(uloc) = app.uninstaller_location.as_ref() {
@@ -771,13 +726,13 @@ impl JunkManager {
                 }
 
                 // 6. SpecificUninstallerKindScanner (Steam manifests/workshop/downloading)
-                if app.uninstaller_kind == UninstallerType::Steam {
-                    if let (Some(loc), Some(rk)) = (
+                if app.uninstaller_kind == UninstallerType::Steam
+                    && let (Some(loc), Some(rk)) = (
                         app.install_location.as_ref(),
                         app.registry_key_name.as_deref(),
-                    ) {
-                        if let Some(steam_id) = rk.strip_prefix("Steam App ") {
-                            if let Some(steamapps) = loc.parent().and_then(|c| c.parent()) {
+                    )
+                        && let Some(steam_id) = rk.strip_prefix("Steam App ")
+                            && let Some(steamapps) = loc.parent().and_then(|c| c.parent()) {
                                 let acf = steamapps.join(format!("appmanifest_{steam_id}.acf"));
                                 if acf.is_file() {
                                     let mut conf = ConfidenceScore::default();
@@ -802,9 +757,6 @@ impl JunkManager {
                                     );
                                 }
                             }
-                        }
-                    }
-                }
 
                 // 7. ShortcutJunk
                 for sc in &shortcuts {
@@ -849,7 +801,9 @@ impl JunkManager {
                             app_name: app.display_name.clone(),
                             category: "Startup Entries",
                             scanner: "StartupJunk",
-                            kind: JunkKind::Startup { entry: st.clone() },
+                            kind: JunkKind::Startup {
+                                entry: Box::new(st.clone()),
+                            },
                             confidence: conf,
                             selected: false,
                         },
@@ -884,8 +838,8 @@ impl JunkManager {
                 }
 
                 // 10. AudioPolicyConfigScanner (pre-cached)
-                if let Some(inst) = app.install_location.as_ref() {
-                    if !is_system_directory(inst) && !is_known_user_folder(inst) {
+                if let Some(inst) = app.install_location.as_ref()
+                    && !is_system_directory(inst) && !is_known_user_folder(inst) {
                         let inst_unrooted = norm_path_str(inst);
                         let tail = inst_unrooted.strip_prefix("c:").unwrap_or(&inst_unrooted);
                         if tail.len() > 5 {
@@ -915,7 +869,6 @@ impl JunkManager {
                             }
                         }
                     }
-                }
 
                 // 12 & 19. DebugTracingScanner & TracingScanner
                 for sub in &tracing_subs {
@@ -976,8 +929,8 @@ impl JunkManager {
 
                 // 14. FirewallRuleScanner
                 for (val_lc, (orig_val, val_data)) in &fw_vals {
-                    if let Some(s) = val_data.as_str() {
-                        if path_matches_app(&s.to_ascii_lowercase(), app, &exe_names) {
+                    if let Some(s) = val_data.as_str()
+                        && path_matches_app(&s.to_ascii_lowercase(), app, &exe_names) {
                             let mut conf = ConfidenceScore::default();
                             conf.parts.push(rec_explicit_connection());
                             conf.parts.push(rec_product_perfect_match());
@@ -998,7 +951,6 @@ impl JunkManager {
                                 },
                             );
                         }
-                    }
                 }
 
                 // 15. HeapLeakDetectionScanner
@@ -1059,7 +1011,7 @@ impl JunkManager {
 
                 // 17. RegisteredApplicationsFinder
                 for (hive, map) in &reg_apps_maps {
-                    for (_, (orig_name, val_data)) in map {
+                    for (orig_name, val_data) in map.values() {
                         let cap_path = val_data.as_str().unwrap_or("");
                         let name_conf = generate_confidence(app, orig_name, None, 0);
                         let cap_seg_hit = name_conf.is_none()
@@ -1095,8 +1047,8 @@ impl JunkManager {
                             );
                             if !cap_path.is_empty() {
                                 let full_cap = format!("{}\\{}", hive.prefix(), cap_path);
-                                if let Some((ch, cs)) = parse_reg_path(&full_cap) {
-                                    if reg_key_exists(ch, &cs, RegView::Key64) {
+                                if let Some((ch, cs)) = parse_reg_path(&full_cap)
+                                    && reg_key_exists(ch, &cs, RegView::Key64) {
                                         let mut c2 = ConfidenceScore::default();
                                         c2.parts.push(rec_explicit_connection());
                                         push_with_store_penalty(
@@ -1113,7 +1065,6 @@ impl JunkManager {
                                             },
                                         );
                                     }
-                                }
                             }
                         }
                     }
@@ -1125,10 +1076,10 @@ impl JunkManager {
                 }
 
                 // 20. UninstallerKeySearcher
-                if let Some(rp) = app.registry_path.as_deref() {
-                    if let Some((hive, sub)) = parse_reg_path(rp) {
-                        if reg_key_exists(hive, &sub, RegView::Key64)
-                            || reg_key_exists(hive, &sub, RegView::Key32)
+                if let Some(rp) = app.registry_path.as_deref()
+                    && let Some((hive, sub)) = parse_reg_path(rp)
+                        && (reg_key_exists(hive, &sub, RegView::Key64)
+                            || reg_key_exists(hive, &sub, RegView::Key32))
                         {
                             let mut conf = ConfidenceScore::default();
                             conf.parts.push(rec_uninstaller_reg_key());
@@ -1148,8 +1099,6 @@ impl JunkManager {
                                 },
                             );
                         }
-                    }
-                }
 
                 // 21. UserAssistScanner (ROT13 count keys)
                 for (full_k, orig_val, decoded) in &userassist_entries {
@@ -1177,8 +1126,8 @@ impl JunkManager {
                 }
 
                 // 11. ComScanner (pre-indexed CLSID + TypeLib entries pointing inside InstallLocation)
-                if let Some(loc) = app.install_location.as_ref() {
-                    if !is_system_directory(loc) && !is_known_user_folder(loc) {
+                if let Some(loc) = app.install_location.as_ref()
+                    && !is_system_directory(loc) && !is_known_user_folder(loc) {
                         let loc_lc = norm_path_str(loc);
                         if loc_lc.len() > 6 && app.uninstaller_kind != UninstallerType::StoreApp {
                             for node in com_index.match_app(app, &loc_lc) {
@@ -1186,7 +1135,6 @@ impl JunkManager {
                             }
                         }
                     }
-                }
 
                 let done = done_counter.fetch_add(1, Ordering::Relaxed) + 1;
                 on_progress(JunkScanProgress {
@@ -1257,11 +1205,10 @@ fn clean_up_results(raw: Vec<JunkNode>) -> Vec<JunkNode> {
             if is_known_user_folder(path) || is_system_directory(path) {
                 continue;
             }
-            if let Some(sd) = self_dir.as_ref() {
-                if norm_path_str(path).starts_with(sd) {
+            if let Some(sd) = self_dir.as_ref()
+                && norm_path_str(path).starts_with(sd) {
                     continue;
                 }
-            }
         }
         let dedup_key = format!(
             "{}::{}",
@@ -1591,14 +1538,13 @@ impl SoftwareRegIndex {
             )
             .unwrap_or_default();
 
-            if !conf.parts.is_empty() && entry.level > 0 {
-                if let Some(pn) = entry.parent_name.as_deref() {
+            if !conf.parts.is_empty() && entry.level > 0
+                && let Some(pn) = entry.parent_name.as_deref() {
                     let pn_lc = pn.to_ascii_lowercase();
                     if !pub_lc.is_empty() && (pub_lc.contains(&pn_lc) || pn_lc.contains(&pub_lc)) {
                         conf.parts.push(rec_company_match());
                     }
                 }
-            }
 
             if entry
                 .path_values_lc
@@ -1685,17 +1631,15 @@ impl ComIndex {
                 }
                 for srv in ["InprocServer32", "LocalServer32"] {
                     let srv_sub = format!(r"{clsid_base}\{guid}\{srv}");
-                    if let Some(raw) = read_reg_named_string(hive, &srv_sub, view, "") {
-                        if let Some(clean_lc) = extract_clean_reg_path_lc(&raw) {
-                            if !is_system_directory(Path::new(&clean_lc)) {
+                    if let Some(raw) = read_reg_named_string(hive, &srv_sub, view, "")
+                        && let Some(clean_lc) = extract_clean_reg_path_lc(&raw)
+                            && !is_system_directory(Path::new(&clean_lc)) {
                                 entries.push((
                                     format!(r"{}\{clsid_base}\{guid}", hive.prefix()),
                                     clean_lc,
                                 ));
                                 break;
                             }
-                        }
-                    }
                 }
             }
 
@@ -1708,17 +1652,15 @@ impl ComIndex {
                 if let Some(ver) = enum_reg_subkeys(hive, &guid_sub, view).into_iter().next() {
                     for plat in ["0\\win32", "0\\win64"] {
                         let file_sub = format!(r"{guid_sub}\{ver}\{plat}");
-                        if let Some(raw) = read_reg_named_string(hive, &file_sub, view, "") {
-                            if let Some(clean_lc) = extract_clean_reg_path_lc(&raw) {
-                                if !is_system_directory(Path::new(&clean_lc)) {
+                        if let Some(raw) = read_reg_named_string(hive, &file_sub, view, "")
+                            && let Some(clean_lc) = extract_clean_reg_path_lc(&raw)
+                                && !is_system_directory(Path::new(&clean_lc)) {
                                     entries.push((
                                         format!(r"{}\{guid_sub}", hive.prefix()),
                                         clean_lc,
                                     ));
                                     break;
                                 }
-                            }
-                        }
                     }
                 }
             }

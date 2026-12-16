@@ -11,7 +11,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use windows_sys::core::GUID;
 use windows_sys::Win32::Foundation::{
-    CloseHandle, ERROR_NO_MORE_ITEMS, ERROR_SUCCESS, FILETIME, HANDLE, HWND, INVALID_HANDLE_VALUE,
+    CloseHandle, ERROR_NO_MORE_ITEMS, ERROR_SUCCESS, HANDLE, HWND, INVALID_HANDLE_VALUE,
 };
 use windows_sys::Win32::Graphics::Gdi::{
     DeleteObject, GetDC, GetDIBits, GetObjectW, ReleaseDC, BITMAP, BITMAPINFO, BITMAPINFOHEADER,
@@ -557,7 +557,7 @@ pub fn read_reg_values_map(
                 REG_SZ | REG_EXPAND_SZ => {
                     let slice = &data_buf[..data_len as usize];
                     let wide: Vec<u16> = slice
-                        .chunks_exact(2)
+                        .as_chunks::<2>().0.iter()
                         .map(|c| u16::from_le_bytes([c[0], c[1]]))
                         .collect();
                     RegValue::String(from_wide_nul(&wide))
@@ -618,7 +618,7 @@ fn read_open_reg_string(hkey: HKEY, value_name: &str) -> Option<String> {
     }
     let slice = &buf[..data_len as usize];
     let wide: Vec<u16> = slice
-        .chunks_exact(2)
+        .as_chunks::<2>().0.iter()
         .map(|c| u16::from_le_bytes([c[0], c[1]]))
         .collect();
     let s = from_wide_nul(&wide);
@@ -756,7 +756,7 @@ pub fn read_pe_machine_type(path: &Path) -> MachineType {
         return MachineType::Unknown;
     }
     let e_lfanew = u32::from_le_bytes([header[0x3C], header[0x3D], header[0x3E], header[0x3F]]);
-    if e_lfanew < 64 || e_lfanew > 16 * 1024 * 1024 {
+    if !(64..=16 * 1024 * 1024).contains(&e_lfanew) {
         return MachineType::Unknown;
     }
     use std::io::{Seek, SeekFrom};
@@ -918,11 +918,9 @@ pub fn verify_authenticode(path: &Path) -> Option<CertificateInfo> {
         .extension()
         .and_then(|e| e.to_str())
         .is_some_and(|e| e.eq_ignore_ascii_case("msi"))
-    {
-        if let Some(msi_cert) = verify_msi_authenticode(&path_w) {
+        && let Some(msi_cert) = verify_msi_authenticode(&path_w) {
             return Some(msi_cert);
         }
-    }
 
     // Check if a signature is embedded via CryptQueryObject.
     let mut store: HCERTSTORE = std::ptr::null_mut();
@@ -1300,7 +1298,7 @@ fn hicon_to_png(hicon: HICON) -> Option<Vec<u8>> {
 
         // Check if color bitmap has real alpha channel; if all alpha bytes are 0 (or monochrome icon),
         // read hbmMask as 32-bpp top-down (white=transparent, black=opaque).
-        let has_alpha = lines > 0 && pixels.chunks_exact(4).any(|px| px[3] != 0);
+        let has_alpha = lines > 0 && pixels.as_chunks::<4>().0.iter().any(|px| px[3] != 0);
         if (!has_alpha || !has_color) && !info.hbmMask.is_null() {
             let mask_h = if has_color { h } else { h * 2 };
             let mut mask_pixels = vec![0u8; w * mask_h * 4];
@@ -1318,7 +1316,7 @@ fn hicon_to_png(hicon: HICON) -> Option<Vec<u8>> {
             );
             if mask_lines > 0 {
                 if has_color && lines > 0 {
-                    for (px, mpx) in pixels.chunks_exact_mut(4).zip(mask_pixels.chunks_exact(4)) {
+                    for (px, mpx) in pixels.as_chunks_mut::<4>().0.iter_mut().zip(mask_pixels.chunks_exact(4)) {
                         // In Windows AND mask: 0 = opaque, 255 = transparent.
                         let is_transparent = mpx[0] > 128 && mpx[1] > 128 && mpx[2] > 128;
                         px[3] = if is_transparent { 0 } else { 255 };
@@ -1335,7 +1333,7 @@ fn hicon_to_png(hicon: HICON) -> Option<Vec<u8>> {
                     }
                 }
             } else if has_color && lines > 0 {
-                for px in pixels.chunks_exact_mut(4) {
+                for px in pixels.as_chunks_mut::<4>().0 {
                     px[3] = 255;
                 }
             }
@@ -1353,7 +1351,7 @@ fn hicon_to_png(hicon: HICON) -> Option<Vec<u8>> {
         }
 
         // Convert BGRA -> RGBA in place
-        for px in pixels.chunks_exact_mut(4) {
+        for px in pixels.as_chunks_mut::<4>().0 {
             px.swap(0, 2);
         }
         Some(encode_rgba_png(w as u32, h as u32, &pixels))
@@ -1563,14 +1561,6 @@ pub fn unix_secs_to_ymd(secs: i64) -> String {
     format!("{year:04}-{m:02}-{d:02}")
 }
 
-pub fn filetime_to_unix_secs(ft: FILETIME) -> i64 {
-    let ticks = ((ft.dwHighDateTime as u64) << 32) | (ft.dwLowDateTime as u64);
-    if ticks == 0 {
-        return 0;
-    }
-    (ticks / 10_000_000) as i64 - 11_644_473_600
-}
-
 pub fn is_system_directory(path: &Path) -> bool {
     const BLACKLIST: &[&str] = &[
         "microsoft",
@@ -1605,17 +1595,15 @@ pub fn is_system_directory(path: &Path) -> bool {
     if p_lc == windir || p_lc.starts_with(&format!("{windir}\\")) {
         return true;
     }
-    if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
-        if BLACKLIST.contains(&name.to_ascii_lowercase().as_str()) {
+    if let Some(name) = path.file_name().and_then(|n| n.to_str())
+        && BLACKLIST.contains(&name.to_ascii_lowercase().as_str()) {
             return true;
         }
-    }
     use std::os::windows::fs::MetadataExt;
-    if let Ok(meta) = std::fs::metadata(path) {
-        if (meta.file_attributes() & FILE_ATTRIBUTE_SYSTEM) != 0 {
+    if let Ok(meta) = std::fs::metadata(path)
+        && (meta.file_attributes() & FILE_ATTRIBUTE_SYSTEM) != 0 {
             return true;
         }
-    }
     false
 }
 
@@ -1657,7 +1645,7 @@ pub fn open_url_or_path(target: &str) {
             target_w.as_ptr(),
             std::ptr::null(),
             std::ptr::null(),
-            windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL as i32,
+            windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL,
         );
     }
 }
@@ -1676,7 +1664,7 @@ pub fn reveal_in_explorer(path: &Path) {
                 exe_w.as_ptr(),
                 arg_w.as_ptr(),
                 std::ptr::null(),
-                windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL as i32,
+                windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL,
             );
         }
     } else if path.is_dir() {

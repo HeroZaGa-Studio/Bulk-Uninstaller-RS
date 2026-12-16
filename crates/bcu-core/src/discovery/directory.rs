@@ -90,13 +90,11 @@ fn collect_known_skip_dirs(existing: &[AppEntry], roots: &[PathBuf]) -> Vec<Stri
         if let Some(p) = e.uninstaller_location.as_deref() {
             skip.insert(normalize_dir_key(p));
         }
-        if let Some(di) = e.display_icon.as_deref() {
-            if let Some((icon_exe, _)) = crate::metadata::extract_command_executable(di) {
-                if let Some(parent) = icon_exe.parent() {
+        if let Some(di) = e.display_icon.as_deref()
+            && let Some((icon_exe, _)) = crate::metadata::extract_command_executable(di)
+                && let Some(parent) = icon_exe.parent() {
                     skip.insert(normalize_dir_key(parent));
                 }
-            }
-        }
     }
     let root_keys: Vec<String> = roots.iter().map(|r| normalize_dir_key(r)).collect();
     skip.into_iter()
@@ -124,9 +122,9 @@ fn gather_scan_roots(existing: &[AppEntry], cfg: &DiscoveryConfig) -> Vec<PathBu
         // Parent directories containing >= 2 existing app InstallLocations
         let mut parent_counts: HashMap<String, (PathBuf, usize)> = HashMap::new();
         for e in existing {
-            if let Some(loc) = e.install_location.as_deref() {
-                if let Some(parent) = loc.parent() {
-                    if parent.parent().is_some()
+            if let Some(loc) = e.install_location.as_deref()
+                && let Some(parent) = loc.parent()
+                    && parent.parent().is_some()
                         && !is_system_directory(parent)
                         && !parent
                             .to_string_lossy()
@@ -139,8 +137,6 @@ fn gather_scan_roots(existing: &[AppEntry], cfg: &DiscoveryConfig) -> Vec<PathBu
                             .and_modify(|(_, c)| *c += 1)
                             .or_insert_with(|| (parent.to_path_buf(), 1));
                     }
-                }
-            }
         }
         for (key, (path, count)) in parent_counts {
             if count >= 2 && path.is_dir() && seen.insert(key) {
@@ -153,15 +149,13 @@ fn gather_scan_roots(existing: &[AppEntry], cfg: &DiscoveryConfig) -> Vec<PathBu
             if let Ok(rd) = std::fs::read_dir(&drive) {
                 for ent in rd.flatten() {
                     let p = ent.path();
-                    if p.is_dir() {
-                        if let Some(name) = p.file_name().and_then(|n| n.to_str()) {
-                            if PORTABLE_ROOT_NAMES.contains(&name.to_ascii_lowercase().as_str())
+                    if p.is_dir()
+                        && let Some(name) = p.file_name().and_then(|n| n.to_str())
+                            && PORTABLE_ROOT_NAMES.contains(&name.to_ascii_lowercase().as_str())
                                 && seen.insert(normalize_dir_key(&p))
                             {
                                 roots.push(p);
                             }
-                        }
-                    }
                 }
             }
         }

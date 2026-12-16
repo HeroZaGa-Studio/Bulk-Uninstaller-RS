@@ -121,16 +121,13 @@ impl Application for BcuShell {
         if let Some(bcul_arg) = std::env::args()
             .skip(1)
             .find(|a| a.to_ascii_lowercase().ends_with(".bcul"))
-        {
-            if let Ok(xml) = std::fs::read_to_string(&bcul_arg) {
-                if let Some(parsed) = bcu_core::UninstallList::from_bcul_xml(&xml) {
+            && let Ok(xml) = std::fs::read_to_string(&bcul_arg)
+                && let Some(parsed) = bcu_core::UninstallList::from_bcul_xml(&xml) {
                     init_app.advanced_list = parsed;
                     init_app.advanced_mode = true;
                     init_app.status_note =
                         bcu_core::tr_fmt(init_app.lang(), "bcul.loaded_list", &[&bcul_arg]);
                 }
-            }
-        }
         let bridge = Rc::new(MainShellBridge {
             shell_sender: context.sender(),
             saved_app: RefCell::new(Some(init_app)),
@@ -377,15 +374,14 @@ impl BcuShell {
                     .map(|e| e.app.id.clone())
                     .collect();
             }
-            if let Ok(mut guard_opt) = ex.restore_guard.lock() {
-                if let Some(guard) = guard_opt.take() {
+            if let Ok(mut guard_opt) = ex.restore_guard.lock()
+                && let Some(guard) = guard_opt.take() {
                     if aborted {
                         let _ = guard.cancel();
                     } else {
                         let _ = guard.commit();
                     }
                 }
-            }
         }
         *self.bridge.uninstalled_app_ids.borrow_mut() = removed_ids;
         self.bridge.handoff_for_execution.set(false);

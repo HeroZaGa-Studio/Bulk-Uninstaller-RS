@@ -13,24 +13,20 @@ use std::path::{Path, PathBuf};
 fn locate_steam_root() -> Option<PathBuf> {
     for view in [RegView::Key32, RegView::Key64] {
         if let Some(vals) = read_reg_values_map(RegHive::LocalMachine, r"SOFTWARE\Valve\Steam", view)
-        {
-            if let Some((_, RegValue::String(p))) = vals.get("installpath") {
+            && let Some((_, RegValue::String(p))) = vals.get("installpath") {
                 let pb = PathBuf::from(p.trim());
                 if pb.is_dir() {
                     return Some(pb);
                 }
             }
-        }
     }
     if let Some(vals) = read_reg_values_map(RegHive::CurrentUser, r"SOFTWARE\Valve\Steam", RegView::Default)
-    {
-        if let Some((_, RegValue::String(p))) = vals.get("steampath") {
+        && let Some((_, RegValue::String(p))) = vals.get("steampath") {
             let pb = PathBuf::from(p.trim().replace('/', "\\"));
             if pb.is_dir() {
                 return Some(pb);
             }
         }
-    }
     None
 }
 
@@ -167,7 +163,7 @@ pub fn discover_steam_apps() -> Vec<AppEntry> {
         is_valid: true,
         is_web_browser: false,
         has_startups: false,
-        sorted_executables: steam_exe.is_file().then(|| vec![steam_exe.clone()]).unwrap_or_default(),
+        sorted_executables: if steam_exe.is_file() { vec![steam_exe.clone()] } else { Default::default() },
         additional_junk_paths: Vec::new(),
         icon_bytes: None,
     });

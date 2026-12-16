@@ -436,14 +436,13 @@ pub fn trim_publisher(publisher: &str) -> String {
             "ltd",
             "gmbh",
         ] {
-            if let Some(stripped) = lower.strip_suffix(suffix) {
-                if stripped.ends_with(' ') || stripped.ends_with(',') || stripped.ends_with('.') {
+            if let Some(stripped) = lower.strip_suffix(suffix)
+                && (stripped.ends_with(' ') || stripped.ends_with(',') || stripped.ends_with('.')) {
                     s.truncate(stripped.len());
                     s = s.trim().trim_end_matches([',', '.', ' ']).to_string();
                     trimmed_any = true;
                     break;
                 }
-            }
         }
         if !trimmed_any {
             break;

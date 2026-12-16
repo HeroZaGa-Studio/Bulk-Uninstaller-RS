@@ -657,8 +657,8 @@ pub fn build_uninstall_action(
             }
         }
         UninstallerType::Msiexec => {
-            if entry.is_quiet {
-                if let Some(q) = app
+            if entry.is_quiet
+                && let Some(q) = app
                     .quiet_uninstall_string
                     .as_deref()
                     .filter(|s| !s.trim().is_empty())
@@ -672,7 +672,6 @@ pub fn build_uninstall_action(
                         nsis_temp_copy: None,
                     };
                 }
-            }
             let guid = app
                 .bundle_provider_key
                 .clone()
@@ -763,8 +762,8 @@ pub fn build_uninstall_action(
                         nsis_temp_copy: None,
                     };
                 }
-                if settings.quiet_automatization {
-                    if let (Some(auto_exe), Some(unin_raw)) =
+                if settings.quiet_automatization
+                    && let (Some(auto_exe), Some(unin_raw)) =
                         (settings.automatizer_exe.as_ref(), app.uninstall_string.as_deref())
                     {
                         let mut args = vec!["Nsis".to_string()];
@@ -781,13 +780,11 @@ pub fn build_uninstall_action(
                             nsis_temp_copy: None,
                         };
                     }
-                }
             } else if let Some((exe, _)) = app
                 .uninstall_string
                 .as_deref()
                 .and_then(extract_command_executable)
-            {
-                if exe.is_file() {
+                && exe.is_file() {
                     let temp_dir = std::env::temp_dir();
                     let safe_prefix: String = app
                         .display_name
@@ -821,7 +818,6 @@ pub fn build_uninstall_action(
                         nsis_temp_copy: Some((exe, copy_path)),
                     };
                 }
-            }
             command_from_raw(app, entry.is_quiet)
         }
         UninstallerType::WinGet => {
@@ -922,8 +918,8 @@ pub fn build_uninstall_action(
 }
 
 fn command_from_raw(app: &AppEntry, is_quiet: bool) -> ResolvedAction {
-    if is_quiet {
-        if let Some(q) = app
+    if is_quiet
+        && let Some(q) = app
             .quiet_uninstall_string
             .as_deref()
             .filter(|s| !s.trim().is_empty())
@@ -937,7 +933,6 @@ fn command_from_raw(app: &AppEntry, is_quiet: bool) -> ResolvedAction {
                 nsis_temp_copy: None,
             };
         }
-    }
     if let Some(u) = app
         .uninstall_string
         .as_deref()
@@ -1151,15 +1146,14 @@ fn run_store_app_uninstall(package_full_name: &str, simulate: bool) -> Result<()
             let full_h = HSTRING::from(package_full_name);
             if let Ok(op) = pm.RemovePackageAsync(&full_h) {
                 for _ in 0..600 {
-                    if let Ok(res) = op.GetResults() {
-                        if res.IsRegistered().is_ok() || res.ErrorText().is_ok() {
+                    if let Ok(res) = op.GetResults()
+                        && (res.IsRegistered().is_ok() || res.ErrorText().is_ok()) {
                             let err = res.ErrorText().map(|s| s.to_string()).unwrap_or_default();
                             if err.is_empty() {
                                 return Ok(());
                             }
                             return Err(err);
                         }
-                    }
                     std::thread::sleep(Duration::from_millis(100));
                 }
             }
@@ -1220,9 +1214,9 @@ fn run_steam_uninstall(
             if is_safe_delete_root(dir) {
                 simple_delete_directory(dir, false)?;
             }
-            if let Some(id) = app_id {
-                if let Some(common_dir) = dir.parent() {
-                    if let Some(steamapps) = common_dir.parent() {
+            if let Some(id) = app_id
+                && let Some(common_dir) = dir.parent()
+                    && let Some(steamapps) = common_dir.parent() {
                         let acf = steamapps.join(format!("appmanifest_{id}.acf"));
                         let _ = std::fs::remove_file(acf);
                         let dl = steamapps.join("downloading").join(id);
@@ -1234,8 +1228,6 @@ fn run_steam_uninstall(
                             let _ = simple_delete_directory(&ws, false);
                         }
                     }
-                }
-            }
         }
         Ok(())
     } else if let Some(url) = uninstall_url {
@@ -1342,8 +1334,8 @@ fn execute_single_entry(
                 return;
             }
 
-            if let Some((src, dst)) = &nsis_temp_copy {
-                if let Err(err) = std::fs::copy(src, dst) {
+            if let Some((src, dst)) = &nsis_temp_copy
+                && let Err(err) = std::fs::copy(src, dst) {
                     entry.status = UninstallStatus::Failed;
                     entry.error_message = Some(format!(
                         "Failed preparing NSIS temp copy ({}): {err}",
@@ -1351,7 +1343,6 @@ fn execute_single_entry(
                     ));
                     return;
                 }
-            }
 
             let mut cmd = if use_cmd_shell {
                 let raw = raw_cmdline.unwrap_or_else(|| format!("{program} {}", args.join(" ")));
@@ -1459,13 +1450,11 @@ fn execute_single_entry(
                             if !baseline_pids.contains_key(pid)
                                 && !alive_tracked.contains(pid)
                                 && !is_ignored_spawn(exe_name)
-                            {
-                                if let Some(img) =
+                                && let Some(img) =
                                     crate::uninstaller::simple_delete::query_process_image_path(
                                         *pid,
                                     )
-                                {
-                                    if img
+                                    && img
                                         .to_string_lossy()
                                         .to_ascii_lowercase()
                                         .starts_with(&dir_lower)
@@ -1487,8 +1476,6 @@ fn execute_single_entry(
                                             }
                                         }
                                     }
-                                }
-                            }
                         }
                     }
                 }

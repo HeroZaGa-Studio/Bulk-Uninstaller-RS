@@ -184,6 +184,7 @@ impl ShutdownPreventer {
         }
     }
 
+    #[allow(clippy::not_unsafe_ptr_arg_deref)]
     pub fn acquire_for_hwnd(hwnd: *mut c_void, reason: &str) -> Self {
         unsafe {
             SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED);

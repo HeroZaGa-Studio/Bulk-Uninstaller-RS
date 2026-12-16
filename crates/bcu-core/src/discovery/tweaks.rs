@@ -180,7 +180,7 @@ pub fn discover_script_tweaks() -> Vec<AppEntry> {
                 subkey,
                 value_name,
                 threshold,
-            } => read_dword_or_sz_num(hive, subkey, value_name).map_or(true, |v| v < threshold),
+            } => read_dword_or_sz_num(hive, subkey, value_name).is_none_or(|v| v < threshold),
             TweakKind::ExplorerNamespace(guids) => guids.iter().any(|g| {
                 ns64.iter().any(|s| s.eq_ignore_ascii_case(g))
                     || ns32.iter().any(|s| s.eq_ignore_ascii_case(g))

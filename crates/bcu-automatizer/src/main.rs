@@ -167,13 +167,12 @@ fn run_daemon() {
             if ok != 0 && read > 0 {
                 let text = String::from_utf8_lossy(&buf[..read as usize]);
                 for line in text.lines() {
-                    if let Ok(pid) = line.trim().parse::<u32>() {
-                        if pid > 4 {
+                    if let Ok(pid) = line.trim().parse::<u32>()
+                        && pid > 4 {
                             std::thread::spawn(move || {
                                 let _ = automatize_pid(pid, true, true);
                             });
                         }
-                    }
                 }
             }
             unsafe {
@@ -456,8 +455,8 @@ fn process_radio_buttons(controls: &[UiControl]) {
         return;
     }
     for r in &radios {
-        if r.enabled && GOOD_RADIO_IDS.iter().any(|g| r.id.eq_ignore_ascii_case(g)) {
-            if let Ok(pat) = unsafe {
+        if r.enabled && GOOD_RADIO_IDS.iter().any(|g| r.id.eq_ignore_ascii_case(g))
+            && let Ok(pat) = unsafe {
                 r.elem
                     .GetCurrentPatternAs::<IUIAutomationSelectionItemPattern>(
                         UIA_SelectionItemPatternId,
@@ -465,7 +464,6 @@ fn process_radio_buttons(controls: &[UiControl]) {
             } {
                 let _ = unsafe { pat.Select() };
             }
-        }
     }
     let bad_checked = radios.iter().any(|r| {
         if !r.enabled || !BAD_RADIO_IDS.iter().any(|b| r.id.eq_ignore_ascii_case(b)) {
@@ -483,8 +481,8 @@ fn process_radio_buttons(controls: &[UiControl]) {
     });
     if bad_checked {
         for r in &radios {
-            if r.enabled && !BAD_RADIO_IDS.iter().any(|b| r.id.eq_ignore_ascii_case(b)) {
-                if let Ok(pat) = unsafe {
+            if r.enabled && !BAD_RADIO_IDS.iter().any(|b| r.id.eq_ignore_ascii_case(b))
+                && let Ok(pat) = unsafe {
                     r.elem
                         .GetCurrentPatternAs::<IUIAutomationSelectionItemPattern>(
                             UIA_SelectionItemPatternId,
@@ -493,7 +491,6 @@ fn process_radio_buttons(controls: &[UiControl]) {
                     let _ = unsafe { pat.Select() };
                     break;
                 }
-            }
         }
     }
 }
@@ -575,11 +572,9 @@ fn try_handle_window(automation: &IUIAutomation, window: &IUIAutomationElement) 
 
     if let Ok(inv) =
         unsafe { btn.elem.GetCurrentPatternAs::<IUIAutomationInvokePattern>(UIA_InvokePatternId) }
-    {
-        if unsafe { inv.Invoke() }.is_ok() {
+        && unsafe { inv.Invoke() }.is_ok() {
             return true;
         }
-    }
     if btn.hwnd != 0 {
         unsafe {
             SendMessageW(

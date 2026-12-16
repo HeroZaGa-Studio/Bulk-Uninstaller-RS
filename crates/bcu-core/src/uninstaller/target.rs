@@ -28,7 +28,7 @@ pub enum TargetMatchResult {
         resolved_path: PathBuf,
     },
     SyntheticEntry {
-        app: AppEntry,
+        app: Box<AppEntry>,
         resolved_path: PathBuf,
     },
     ProtectedSystemPath(String),
@@ -127,7 +127,7 @@ pub fn resolve_lnk_target(path: &Path) -> Option<PathBuf> {
                     return None;
                 }
                 let mut u16s = Vec::new();
-                for chunk in data[abs..].chunks_exact(2) {
+                for chunk in data[abs..].as_chunks::<2>().0 {
                     let c = u16::from_le_bytes([chunk[0], chunk[1]]);
                     if c == 0 {
                         break;
@@ -269,7 +269,7 @@ pub fn resolve_target_path(input: &Path, apps: &[AppEntry]) -> TargetMatchResult
 
     let app = build_synthetic_folder_entry(&target_dir, (!resolved.is_dir()).then_some(&resolved));
     TargetMatchResult::SyntheticEntry {
-        app,
+        app: Box::new(app),
         resolved_path: resolved,
     }
 }
@@ -282,11 +282,10 @@ fn build_synthetic_folder_entry(dir: &Path, primary_file: Option<&Path>) -> AppE
         .to_string();
 
     let mut exes: Vec<PathBuf> = Vec::new();
-    if let Some(pf) = primary_file {
-        if pf.is_file() {
+    if let Some(pf) = primary_file
+        && pf.is_file() {
             exes.push(pf.to_path_buf());
         }
-    }
     if let Ok(rd) = std::fs::read_dir(dir) {
         for item in rd.flatten() {
             let p = item.path();
@@ -315,11 +314,10 @@ fn build_synthetic_folder_entry(dir: &Path, primary_file: Option<&Path>) -> AppE
 
     if let Some(exe) = primary.as_ref() {
         if let Some(vi) = get_file_version_info(exe) {
-            if let Some(p) = vi.product_name.or(vi.file_description) {
-                if !p.trim().is_empty() {
+            if let Some(p) = vi.product_name.or(vi.file_description)
+                && !p.trim().is_empty() {
                     display_name = p;
                 }
-            }
             if let Some(c) = vi.company_name {
                 publisher = c;
             }

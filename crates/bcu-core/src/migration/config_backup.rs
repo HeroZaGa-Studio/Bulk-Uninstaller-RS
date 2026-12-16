@@ -113,11 +113,10 @@ pub fn expand_portable_path(portable: &str) -> PathBuf {
     let mut out = portable.to_string();
     for var in ["APPDATA", "LOCALAPPDATA", "USERPROFILE", "PROGRAMDATA"] {
         let token = format!("%{var}%");
-        if out.contains(&token) {
-            if let Ok(val) = std::env::var(var) {
+        if out.contains(&token)
+            && let Ok(val) = std::env::var(var) {
                 out = out.replace(&token, &val);
             }
-        }
     }
     PathBuf::from(out)
 }

@@ -107,11 +107,10 @@ fn merge_results(base: &mut Vec<AppEntry>, incoming: Vec<AppEntry>) {
             if let (Some(r1), Some(r2)) = (
                 base[candidate_idx].rating_id.as_deref(),
                 item.rating_id.as_deref(),
-            ) {
-                if !r1.eq_ignore_ascii_case(r2) {
+            )
+                && !r1.eq_ignore_ascii_case(r2) {
                     return false;
                 }
-            }
             match (
                 base[candidate_idx].install_location.as_deref(),
                 item.install_location.as_deref(),

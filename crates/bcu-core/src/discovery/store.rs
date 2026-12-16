@@ -56,15 +56,13 @@ fn file_uri_to_path(uri: &str) -> Option<PathBuf> {
     let bytes = raw.as_bytes();
     let mut i = 0;
     while i < bytes.len() {
-        if bytes[i] == b'%' && i + 2 < bytes.len() {
-            if let Ok(hex) = std::str::from_utf8(&bytes[i + 1..i + 3]) {
-                if let Ok(val) = u8::from_str_radix(hex, 16) {
+        if bytes[i] == b'%' && i + 2 < bytes.len()
+            && let Ok(hex) = std::str::from_utf8(&bytes[i + 1..i + 3])
+                && let Ok(val) = u8::from_str_radix(hex, 16) {
                     decoded.push(val as char);
                     i += 3;
                     continue;
                 }
-            }
-        }
         decoded.push(if bytes[i] == b'/' {
             '\\'
         } else {
@@ -97,13 +95,11 @@ fn find_logo_bytes(install_dir: &Path, logo_rel: Option<&str>) -> Option<(PathBu
         candidates.push(parent.join("en-us").join(format!("{stem}.{ext}")));
     }
     for cand in candidates {
-        if cand.is_file() {
-            if let Ok(bytes) = std::fs::read(&cand) {
-                if is_valid_icon_image(&bytes) {
+        if cand.is_file()
+            && let Ok(bytes) = std::fs::read(&cand)
+                && is_valid_icon_image(&bytes) {
                     return Some((cand, bytes));
                 }
-            }
-        }
     }
     None
 }
@@ -138,11 +134,10 @@ fn discover_store_apps_inner() -> Vec<AppEntry> {
 
     let mut out = Vec::new();
     for pkg in packages {
-        if let Ok(status) = pkg.Status() {
-            if status.Disabled().unwrap_or(false) || status.NotAvailable().unwrap_or(false) {
+        if let Ok(status) = pkg.Status()
+            && (status.Disabled().unwrap_or(false) || status.NotAvailable().unwrap_or(false)) {
                 continue;
             }
-        }
 
         let Ok(id) = pkg.Id() else {
             continue;
@@ -268,8 +263,8 @@ fn discover_store_apps_inner() -> Vec<AppEntry> {
             });
 
         // 2. Probe external, effective, and installed paths with <Logo>
-        if icon_hit.is_none() {
-            if let Some(rel) = logo_rel.as_deref() {
+        if icon_hit.is_none()
+            && let Some(rel) = logo_rel.as_deref() {
                 for dir in external_path
                     .iter()
                     .chain(effective_path.iter())
@@ -281,11 +276,10 @@ fn discover_store_apps_inner() -> Vec<AppEntry> {
                     }
                 }
             }
-        }
 
         // 3. Sparse MSIX fallback: check <Application Executable="..."> inside external/parent folder (e.g. Zed.exe)
-        if icon_hit.is_none() {
-            if let Some(exe_rel) = manifest_xml
+        if icon_hit.is_none()
+            && let Some(exe_rel) = manifest_xml
                 .as_deref()
                 .and_then(|x| extract_xml_attr(x, "Executable"))
             {
@@ -296,23 +290,20 @@ fn discover_store_apps_inner() -> Vec<AppEntry> {
                         exe_cands.push(parent.join(&exe_rel));
                     }
                 }
-                if pkg_name.starts_with("Microsoft.OneDrive") {
-                    if let Some(pf) = std::env::var_os("ProgramFiles") {
+                if pkg_name.starts_with("Microsoft.OneDrive")
+                    && let Some(pf) = std::env::var_os("ProgramFiles") {
                         let od = PathBuf::from(pf).join("Microsoft OneDrive");
                         exe_cands.push(od.join("OneDrive.exe"));
                         exe_cands.push(od.join("OneDrive.App.exe"));
                     }
-                }
                 for cand in exe_cands {
-                    if cand.is_file() {
-                        if let Some(bytes) = extract_icon_bmp(&cand, 0) {
+                    if cand.is_file()
+                        && let Some(bytes) = extract_icon_bmp(&cand, 0) {
                             icon_hit = Some((cand, bytes));
                             break;
                         }
-                    }
                 }
             }
-        }
 
         let (display_icon, icon_bytes) = match icon_hit {
             Some((p, bytes)) => (Some(p.to_string_lossy().to_string()), Some(bytes)),
