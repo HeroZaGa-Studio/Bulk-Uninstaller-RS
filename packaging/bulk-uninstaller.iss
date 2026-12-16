@@ -1,5 +1,5 @@
 #ifndef AppVersion
-  #define AppVersion "1.1.4"
+  #define AppVersion "1.2.0"
 #endif
 #ifndef Arch
   #define Arch "x64"
@@ -43,14 +43,26 @@ ArchitecturesInstallIn64BitMode=x64compatible arm64
 ArchitecturesAllowed=arm64
 ArchitecturesInstallIn64BitMode=arm64
 #elif Arch == "x86"
-ArchitecturesAllowed=x86
+ArchitecturesAllowed=x86os
 ArchitecturesInstallIn64BitMode=
 #else
-ArchitecturesAllowed=x64compatible
+ArchitecturesAllowed=x64os
 ArchitecturesInstallIn64BitMode=x64compatible
 #endif
 WizardStyle=modern dynamic
 WizardResizable=no
+#ifdef WizardImage
+  #if WizardImage != ""
+WizardImageFile={#WizardImage}
+WizardSmallImageFile={#WizardImage}
+  #else
+WizardImageFile=..\assets\icons\app\app.png
+WizardSmallImageFile=..\assets\icons\app\app.png
+  #endif
+#else
+WizardImageFile=..\assets\icons\app\app.png
+WizardSmallImageFile=..\assets\icons\app\app.png
+#endif
 Compression=lzma2/ultra64
 SolidCompression=yes
 #ifdef SetupIcon
