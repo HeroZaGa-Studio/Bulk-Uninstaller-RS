@@ -72,6 +72,10 @@ impl Component for BulkUninstallerApp {
         if let Some(updated_uninst) = bridge.updated_uninst_settings.borrow_mut().take() {
             app.apply_uninst_settings_from_progress(updated_uninst);
         }
+        let removed_ids: Vec<String> = bridge.uninstalled_app_ids.borrow_mut().drain(..).collect();
+        if !removed_ids.is_empty() {
+            app.remove_uninstalled_apps(&removed_ids);
+        }
         if !app.initial_scan_started || bridge.refresh_on_reopen.replace(false) {
             app.initial_scan_started = true;
             app.trigger_scan(context);

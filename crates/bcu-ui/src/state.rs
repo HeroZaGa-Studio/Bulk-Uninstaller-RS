@@ -1207,6 +1207,45 @@ impl BulkUninstallerApp {
         self.list_revision = self.list_revision.wrapping_add(1);
     }
 
+    /// Immediately removes uninstalled app IDs from the in-memory list and
+    /// updates the filtered table snapshots so the main UI reflects removals
+    /// instantaneously before the background rescan finishes.
+    pub fn remove_uninstalled_apps(&mut self, ids: &[String]) {
+        if ids.is_empty() {
+            return;
+        }
+        let id_set: HashSet<&str> = ids.iter().map(String::as_str).collect();
+        let before = self.apps.len();
+        self.apps.retain(|app| !id_set.contains(app.id.as_str()));
+        for id in ids {
+            self.selected_ids.remove(id);
+        }
+        if self
+            .primary_selected_id
+            .as_deref()
+            .is_some_and(|id| id_set.contains(id))
+        {
+            self.primary_selected_id = None;
+        }
+        if self
+            .anchor_selected_id
+            .as_deref()
+            .is_some_and(|id| id_set.contains(id))
+        {
+            self.anchor_selected_id = None;
+        }
+        if self.apps.len() != before {
+            self.recompute_filtered();
+            let lang = self.lang();
+            self.status_note = format!(
+                "{} ({} / {})",
+                tr_key(lang, "common.ready"),
+                self.apps.len(),
+                self.filtered_indices.len()
+            );
+        }
+    }
+
     pub fn lang(&self) -> &'static str {
         self.settings.effective_lang_code()
     }

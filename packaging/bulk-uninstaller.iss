@@ -1,5 +1,5 @@
 #ifndef AppVersion
-  #define AppVersion "1.2.1"
+  #define AppVersion "1.3.0"
 #endif
 #ifndef Arch
   #define Arch "x64"
@@ -58,16 +58,16 @@ WizardImageFileDynamicDark={#WizardImage}
 WizardSmallImageFile={#WizardImage}
 WizardSmallImageFileDynamicDark={#WizardImage}
   #else
-WizardImageFile=..\assets\icons\app\app.png
-WizardImageFileDynamicDark=..\assets\icons\app\app.png
-WizardSmallImageFile=..\assets\icons\app\app.png
-WizardSmallImageFileDynamicDark=..\assets\icons\app\app.png
+WizardImageFile=..\assets\inno\WizardImageFile.png
+WizardImageFileDynamicDark=..\assets\inno\WizardImageFileDynamicDark.png
+WizardSmallImageFile=..\assets\inno\WizardSmallImageFile.png
+WizardSmallImageFileDynamicDark=..\assets\inno\WizardSmallImageFileDynamicDark.png
   #endif
 #else
-WizardImageFile=..\assets\icons\app\app.png
-WizardImageFileDynamicDark=..\assets\icons\app\app.png
-WizardSmallImageFile=..\assets\icons\app\app.png
-WizardSmallImageFileDynamicDark=..\assets\icons\app\app.png
+WizardImageFile=..\assets\inno\WizardImageFile.png
+WizardImageFileDynamicDark=..\assets\inno\WizardImageFileDynamicDark.png
+WizardSmallImageFile=..\assets\inno\WizardSmallImageFile.png
+WizardSmallImageFileDynamicDark=..\assets\inno\WizardSmallImageFileDynamicDark.png
 #endif
 Compression=lzma2/ultra64
 SolidCompression=yes
@@ -85,7 +85,8 @@ UninstallDisplayIcon={app}\{#MyUiExe},1
 UninstallDisplayName={#MyAppName}
 OutputDir={#OutputDir}
 OutputBaseFilename={#OutputBaseFilename}
-ShowLanguageDialog=no
+ShowLanguageDialog=yes
+UsePreviousLanguage=yes
 CloseApplications=yes
 CloseApplicationsFilter=BUninstaller-RS*.exe,BURS-CLI*.exe,BURS-Automatizer*.exe,bcu-ui*.exe,bcu-cli*.exe,bcu-automatizer*.exe
 

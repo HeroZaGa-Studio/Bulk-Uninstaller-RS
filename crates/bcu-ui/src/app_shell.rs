@@ -46,6 +46,7 @@ pub struct MainShellBridge {
     pub saved_app: RefCell<Option<BulkUninstallerApp>>,
     pub handoff_for_execution: Cell<bool>,
     pub refresh_on_reopen: Cell<bool>,
+    pub uninstalled_app_ids: RefCell<Vec<String>>,
     pub updated_uninst_settings: RefCell<Option<UninstallationSettings>>,
 }
 
@@ -135,6 +136,7 @@ impl Application for BcuShell {
             saved_app: RefCell::new(Some(init_app)),
             handoff_for_execution: Cell::new(false),
             refresh_on_reopen: Cell::new(false),
+            uninstalled_app_ids: RefCell::new(Vec::new()),
             updated_uninst_settings: RefCell::new(None),
         });
         context.show_window("main");
@@ -364,8 +366,18 @@ impl BcuShell {
         aborted: bool,
         context: &ApplicationContext<Self>,
     ) {
+        let mut removed_ids = Vec::new();
         if let Some(exec) = self.exec.take() {
-            if let Ok(mut guard_opt) = exec.borrow().restore_guard.lock() {
+            let ex = exec.borrow();
+            if !ex.plan.settings.simulate {
+                removed_ids = ex
+                    .final_entries
+                    .iter()
+                    .filter(|e| e.status == UninstallStatus::Completed)
+                    .map(|e| e.app.id.clone())
+                    .collect();
+            }
+            if let Ok(mut guard_opt) = ex.restore_guard.lock() {
                 if let Some(guard) = guard_opt.take() {
                     if aborted {
                         let _ = guard.cancel();
@@ -375,6 +387,7 @@ impl BcuShell {
                 }
             }
         }
+        *self.bridge.uninstalled_app_ids.borrow_mut() = removed_ids;
         self.bridge.handoff_for_execution.set(false);
         self.bridge.refresh_on_reopen.set(needs_refresh);
         self.stage = ShellStage::Main;
