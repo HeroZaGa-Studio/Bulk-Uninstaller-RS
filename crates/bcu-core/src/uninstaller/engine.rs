@@ -1040,7 +1040,7 @@ struct ProcActivity {
     io_bytes: u64,
 }
 
-fn snapshot_all_pids() -> HashMap<u32, String> {
+fn snapshot_all_pids() -> HashMap<u32, (u32, String)> {
     let mut out = HashMap::new();
     let snap = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
     if snap == INVALID_HANDLE_VALUE || snap.is_null() {
@@ -1052,7 +1052,10 @@ fn snapshot_all_pids() -> HashMap<u32, String> {
         loop {
             out.insert(
                 pe.th32ProcessID,
-                from_wide_nul(&pe.szExeFile).to_ascii_lowercase(),
+                (
+                    pe.th32ParentProcessID,
+                    from_wide_nul(&pe.szExeFile).to_ascii_lowercase(),
+                ),
             );
             if unsafe { Process32NextW(snap, &raw mut pe) } == 0 {
                 break;
@@ -1109,6 +1112,8 @@ fn is_ignored_spawn(exe_name_lower: &str) -> bool {
             | "iexplore.exe"
             | "conhost.exe"
             | "dllhost.exe"
+            | "werfault.exe"
+            | "wermgr.exe"
     )
 }
 
@@ -1199,7 +1204,7 @@ fn run_steam_uninstall(
     }
     if is_quiet {
         let snap = snapshot_all_pids();
-        for (pid, exe) in snap {
+        for (pid, (_, exe)) in snap {
             if exe == "steam.exe" {
                 let h = unsafe { OpenProcess(PROCESS_TERMINATE, 0, pid) };
                 if !h.is_null() {
@@ -1246,7 +1251,7 @@ fn execute_single_entry(
     entry: &mut BulkUninstallEntry,
     settings: &UninstallationSettings,
     control: &TaskControl,
-    baseline_pids: &HashMap<u32, String>,
+    baseline_pids: &HashMap<u32, (u32, String)>,
 ) {
     if entry.app.is_protected && !settings.disable_protection {
         entry.status = UninstallStatus::Protected;
@@ -1388,6 +1393,8 @@ fn execute_single_entry(
             }
 
             let mut tracked_pids: Vec<u32> = vec![root_pid];
+            let mut known_tree_pids: HashSet<u32> = HashSet::from([root_pid]);
+            let mut tracked_handles: HashMap<u32, HANDLE> = HashMap::new();
             let mut prev_activity: HashMap<u32, ProcActivity> = HashMap::new();
             let mut stall_ticks = 0u32;
             let mut last_sample = Instant::now();
@@ -1396,6 +1403,37 @@ fn execute_single_entry(
             let mut force_finished = false;
             let mut timed_out_stuck = false;
             let mut root_exit: Option<i32> = None;
+            let mut child_non_zero_exit: Option<i32> = None;
+
+            // Collect normalized directories (InstallLocation + non-system UninstallerLocation)
+            // so elevated/UAC-reparented child uninstallers (e.g. Adobe in Common Files) are tracked.
+            let mut watch_dirs_lower: Vec<String> = Vec::new();
+            if let Some(dir) = entry.app.install_location.as_ref() {
+                let dl = dir
+                    .to_string_lossy()
+                    .trim_end_matches(['\\', '/'])
+                    .to_ascii_lowercase();
+                if dl.len() > 3 && !crate::win32::is_system_directory(dir) {
+                    watch_dirs_lower.push(dl);
+                }
+            }
+            if let Some(udir) = entry
+                .app
+                .uninstaller_location
+                .as_deref()
+                .or_else(|| entry.app.uninstaller_full_filename.as_deref().and_then(Path::parent))
+            {
+                let ul = udir
+                    .to_string_lossy()
+                    .trim_end_matches(['\\', '/'])
+                    .to_ascii_lowercase();
+                if ul.len() > 3
+                    && !crate::win32::is_system_directory(udir)
+                    && !watch_dirs_lower.contains(&ul)
+                {
+                    watch_dirs_lower.push(ul);
+                }
+            }
 
             loop {
                 if control.aborted.load(Ordering::Acquire) || control.take_skip(&entry.app.id) {
@@ -1431,55 +1469,114 @@ fn execute_single_entry(
                     }
                 }
 
-                // Refresh Toolhelp32 PIDs that are alive & relevant if quiet automatization / tree wait
+                // Snapshot all running PIDs (with parent PID) BEFORE closing exited child handles
+                // so no exited PID can be reused in between.
                 let current_snap = snapshot_all_pids();
-                let mut alive_tracked = Vec::new();
-                for pid in &tracked_pids {
-                    if current_snap.contains_key(pid) {
-                        alive_tracked.push(*pid);
+
+                // Check handles of previously tracked child processes for exit codes
+                let mut finished_child_pids = Vec::new();
+                for (&pid, &h) in &tracked_handles {
+                    let mut code_u32 = 0u32;
+                    let ok = unsafe { GetExitCodeProcess(h, &raw mut code_u32) };
+                    // STILL_ACTIVE == 259
+                    if ok != 0 && code_u32 != 259 {
+                        let code_i32 = code_u32 as i32;
+                        if child_non_zero_exit.is_none()
+                            && !matches!(
+                                map_exit_code(entry.app.uninstaller_kind, code_i32),
+                                ExitMapping::Completed | ExitMapping::CompletedRebootRequired
+                            )
+                        {
+                            child_non_zero_exit = Some(code_i32);
+                        }
+                        finished_child_pids.push(pid);
                     }
                 }
-                // Detect any newly spawned processes originating inside the app's InstallLocation or child uninstaller
-                if let Some(dir) = entry.app.install_location.as_ref() {
-                    let dir_lower = dir
-                        .to_string_lossy()
-                        .trim_end_matches(['\\', '/'])
-                        .to_ascii_lowercase();
-                    if dir_lower.len() > 3 {
-                        for (pid, exe_name) in &current_snap {
-                            if !baseline_pids.contains_key(pid)
-                                && !alive_tracked.contains(pid)
-                                && !is_ignored_spawn(exe_name)
-                                && let Some(img) =
-                                    crate::uninstaller::simple_delete::query_process_image_path(
-                                        *pid,
-                                    )
-                                    && img
-                                        .to_string_lossy()
-                                        .to_ascii_lowercase()
-                                        .starts_with(&dir_lower)
-                                    {
-                                        alive_tracked.push(*pid);
-                                        if !job.is_null() {
-                                            let h = unsafe {
-                                                OpenProcess(
-                                                    PROCESS_SET_QUOTA | PROCESS_TERMINATE,
-                                                    0,
-                                                    *pid,
-                                                )
-                                            };
-                                            if !h.is_null() {
-                                                unsafe {
-                                                    AssignProcessToJobObject(job, h);
-                                                    CloseHandle(h);
-                                                }
-                                            }
-                                        }
-                                    }
+                for pid in finished_child_pids {
+                    if let Some(h) = tracked_handles.remove(&pid) {
+                        unsafe {
+                            CloseHandle(h);
                         }
                     }
                 }
-                tracked_pids = alive_tracked;
+
+                let mut tracked_set: HashSet<u32> = tracked_pids
+                    .iter()
+                    .copied()
+                    .filter(|pid| current_snap.contains_key(pid))
+                    .collect();
+
+                let mut newly_discovered: Vec<u32> = Vec::new();
+
+                // 1) Recursive process-tree walk: catch any child/grandchild spawned by root_pid
+                //    or any descendant (even if located in %TEMP% or Common Files).
+                loop {
+                    let mut added_any = false;
+                    for (&pid, (ppid, exe_name)) in &current_snap {
+                        if !tracked_set.contains(&pid)
+                            && !baseline_pids.contains_key(&pid)
+                            && known_tree_pids.contains(ppid)
+                            && !is_ignored_spawn(exe_name)
+                        {
+                            tracked_set.insert(pid);
+                            known_tree_pids.insert(pid);
+                            newly_discovered.push(pid);
+                            added_any = true;
+                        }
+                    }
+                    if !added_any {
+                        break;
+                    }
+                }
+
+                // 2) Fallback: catch UAC-reparented processes whose image path is inside
+                //    InstallLocation or UninstallerLocation.
+                if !watch_dirs_lower.is_empty() {
+                    for (&pid, (_ppid, exe_name)) in &current_snap {
+                        if !baseline_pids.contains_key(&pid)
+                            && !tracked_set.contains(&pid)
+                            && !is_ignored_spawn(exe_name)
+                            && let Some(img) =
+                                crate::uninstaller::simple_delete::query_process_image_path(pid)
+                        {
+                            let img_lower = img.to_string_lossy().to_ascii_lowercase();
+                            if watch_dirs_lower.iter().any(|d| img_lower.starts_with(d)) {
+                                tracked_set.insert(pid);
+                                known_tree_pids.insert(pid);
+                                newly_discovered.push(pid);
+                            }
+                        }
+                    }
+                }
+
+                // Attach job + retain process handle for every newly discovered child PID
+                for pid in newly_discovered {
+                    if !tracked_handles.contains_key(&pid) {
+                        let h = unsafe {
+                            OpenProcess(
+                                SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION,
+                                0,
+                                pid,
+                            )
+                        };
+                        if !h.is_null() {
+                            tracked_handles.insert(pid, h);
+                        }
+                    }
+                    if !job.is_null() {
+                        let h = unsafe {
+                            OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, 0, pid)
+                        };
+                        if !h.is_null() {
+                            unsafe {
+                                AssignProcessToJobObject(job, h);
+                                CloseHandle(h);
+                            }
+                        }
+                    }
+                }
+
+                tracked_pids = tracked_set.into_iter().collect();
 
                 if root_exit.is_some() && tracked_pids.is_empty() {
                     break;
@@ -1532,6 +1629,11 @@ fn execute_single_entry(
                 std::thread::sleep(Duration::from_millis(180));
             }
 
+            for (_, h) in tracked_handles.drain() {
+                unsafe {
+                    CloseHandle(h);
+                }
+            }
             if !job.is_null() {
                 unsafe {
                     let h = OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, 0, root_pid);
@@ -1564,7 +1666,10 @@ fn execute_single_entry(
                 entry.status = UninstallStatus::Skipped;
                 entry.error_message = Some("Skipped or aborted by user".to_string());
             } else {
-                let code = root_exit.unwrap_or(0);
+                let code = match root_exit {
+                    Some(0) | None => child_non_zero_exit.unwrap_or(0),
+                    Some(c) => c,
+                };
                 match map_exit_code(entry.app.uninstaller_kind, code) {
                     ExitMapping::Completed => {
                         entry.status = UninstallStatus::Completed;
@@ -1592,7 +1697,7 @@ fn execute_single_entry(
 fn count_running_msiexec() -> usize {
     snapshot_all_pids()
         .values()
-        .filter(|name| name.as_str() == "msiexec.exe")
+        .filter(|(_, name)| name.as_str() == "msiexec.exe")
         .count()
 }
 
