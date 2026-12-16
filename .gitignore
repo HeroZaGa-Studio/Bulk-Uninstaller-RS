@@ -5,7 +5,13 @@
 .vs/
 .vscode/
 *.log
+*.tmp
+*.bak
+Thumbs.db
+.DS_Store
 BCUninstaller.settings
 CertCache.xml
 InfoCache.xml
 /icons/
+/images/
+/scripts/
