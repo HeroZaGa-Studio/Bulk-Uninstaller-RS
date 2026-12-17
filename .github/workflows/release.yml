@@ -34,11 +34,23 @@ jobs:
           $innoDirs = @("C:\Program Files\Inno Setup 7", "C:\Program Files (x86)\Inno Setup 7")
           $found = $innoDirs | Where-Object { Test-Path (Join-Path $_ "ISCC.exe") } | Select-Object -First 1
           if (-not $found) {
-            winget install --id JRSoftware.InnoSetup --exact --silent --accept-package-agreements --accept-source-agreements
-            $found = $innoDirs | Where-Object { Test-Path (Join-Path $_ "ISCC.exe") } | Select-Object -First 1
-          }
-          if (-not $found) {
-            choco install innosetup -y --no-progress
+            $url = $null
+            try {
+              $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/jrsoftware/issrc/releases/latest" -Headers @{"User-Agent"="GitHubActions"}
+              $url = ($rel.assets | Where-Object { $_.name -match '^innosetup-7\..*-x64\.exe$' } | Select-Object -First 1).browser_download_url
+            } catch {
+              Write-Warning "Failed querying jrsoftware/issrc latest release: $_"
+            }
+            if (-not $url) {
+              $url = "https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe"
+            }
+            $installer = Join-Path $env:TEMP "innosetup-7-x64.exe"
+            Invoke-WebRequest -Uri $url -OutFile $installer
+            $proc = Start-Process -FilePath $installer -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", "/ALLUSERS" -Wait -PassThru
+            Remove-Item -LiteralPath $installer -Force -ErrorAction SilentlyContinue
+            if ($proc.ExitCode -ne 0) {
+              throw "Inno Setup 7 installer exited with code $($proc.ExitCode)"
+            }
             $found = $innoDirs | Where-Object { Test-Path (Join-Path $_ "ISCC.exe") } | Select-Object -First 1
           }
           if (-not $found) {
@@ -76,7 +88,10 @@ jobs:
           New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
 
           $IssPath = Join-Path $Root "packaging\bulk-uninstaller.iss"
-          $Iscc = (Get-Command ISCC.exe).Source
+          $Iscc = @("C:\Program Files\Inno Setup 7\ISCC.exe", "C:\Program Files (x86)\Inno Setup 7\ISCC.exe") |
+            Where-Object { Test-Path $_ } |
+            Select-Object -First 1
+          if (-not $Iscc) { $Iscc = (Get-Command ISCC.exe).Source }
           $Ver = "${{ steps.ver.outputs.version }}"
           $NumVer = "${{ steps.ver.outputs.numeric_version }}"
 
